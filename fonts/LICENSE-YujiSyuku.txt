@@ -1,0 +1,6 @@
+Yuji Syuku（fonts/YujiSyuku-Regular.ttf と、そこから作った fonts/yuji.woff2）
+
+Copyright 2021 The Yuji Project Authors (https://github.com/Kinutafontfactory/Yuji)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is available with a FAQ at: https://scripts.sil.org/OFL

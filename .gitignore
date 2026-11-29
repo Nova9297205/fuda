@@ -1,0 +1,5 @@
+# 組み立ての出力（GitHub Actions が毎回作る）
+dist/
+node_modules/
+__pycache__/
+.DS_Store

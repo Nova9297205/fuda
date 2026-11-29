@@ -1,0 +1,53 @@
+# main に送ると：組み立て → スマホの大きさで動作確認 → GitHub Pages に公開
+# プルリクエストでは：組み立てと動作確認だけ（公開はしない）
+name: 組み立て・確認・公開
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 筆の字をそろえる（新しい漢字が増えたときだけ作り直す）
+        run: pip install fonttools brotli && python3 fonts/mkfont.py
+      - name: 組み立て
+        run: python3 tools/build.py
+      - name: 確認の道具を入れる
+        run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium
+      - name: 動作確認（スマホの大きさで地図から最初の戦いまで）
+        run: npm test
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: dist
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
