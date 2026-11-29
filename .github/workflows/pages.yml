@@ -36,6 +36,8 @@ jobs:
         run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium
       - name: 動作確認（スマホの大きさで地図から最初の戦いまで）
         run: npm test
+      - name: 通信の協力の確認（2台で何十手か進めて、状態がそろうか）
+        run: npm run test:net
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:

@@ -1119,6 +1119,47 @@ html.zoomed #app{zoom:var(--z,1)}
 .rankl li i{font-style:normal;font-family:var(--f-brush);color:#b3301d}
 .rankl li em{font-style:normal;font-size:11px;color:#6b5a46}
 .rankl li.me{background:rgba(179,48,29,.1);font-weight:700}
+
+/* ---------- 通信で協力（GitHub 版） ---------- */
+#s-title .tbtns .netgo{display:flex;flex-direction:column;align-items:center;gap:0;min-width:180px;padding:7px 18px;background:rgba(250,243,228,.86);border:1.5px solid #4a3b2b;color:#2a2018;border-radius:10px;font-family:var(--brush,"Yuji Syuku"),serif;font-size:16px;letter-spacing:.12em}
+#s-title .tbtns .netgo small{font-family:"Zen Maru Gothic",sans-serif;font-size:11px;letter-spacing:.04em;color:#7a6a55}
+.netbar{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 2px);transform:translateX(-50%);width:max-content;max-width:calc(100vw - 150px);overflow:hidden;text-overflow:ellipsis;z-index:60;pointer-events:none;font-size:11px;line-height:1;padding:4px 10px;border-radius:99px;background:rgba(20,25,51,.82);color:#efe6d0;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.netbar i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#c0392b;margin-right:5px;vertical-align:0}
+.netbar i.ok{background:#5fbf6a}
+/* 旅の途中は、上の帯（体力・金）の下の段のまん中（御守と霊薬のあいだ）に置く */
+.netbar.hudon{top:calc(env(safe-area-inset-top,0px) + 54px)}
+.netbar b{font-weight:700;color:#f6d77a}.netbar b.nmy{color:#9fe3a8}
+.netov{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(10,12,24,.55);padding:16px;box-sizing:border-box}
+.netov[hidden]{display:none}
+.netp{position:relative;width:min(420px,100%);max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box;padding:18px 16px 14px;border-radius:14px;background:radial-gradient(circle at 30% 0,#faf3e4,#efe3c8);color:#2a2018;box-shadow:0 8px 30px rgba(0,0,0,.45);border:1.5px solid #4a3b2b}
+.netp h3{margin:0 28px 12px 0;font-family:"Yuji Syuku",serif;font-size:22px;font-weight:400;letter-spacing:.08em}
+.netp h3 small{display:block;font-family:"Zen Maru Gothic",sans-serif;font-size:12px;letter-spacing:0;color:#6b5b47;margin-top:4px}
+.netp .nrow{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#5a4a37;margin:8px 0}
+.netp input{font:inherit;font-size:17px;padding:9px 10px;border-radius:8px;border:1.5px solid #8a7660;background:#fffaf0;color:#2a2018}
+.netp #netCode{text-transform:uppercase;letter-spacing:.3em;font-size:20px;text-align:center}
+.netp .nbtns{display:flex;justify-content:center;gap:8px;margin:10px 0}
+.netp .nbtns .btn{min-width:200px}
+.netp .nor{text-align:center;color:#8a7660;font-size:12px;margin:6px 0}
+.netp .nst{min-height:1.2em;text-align:center;font-size:13px;color:#b3301d;margin:6px 0}
+.netp .ncode{display:flex;align-items:center;justify-content:center;gap:10px;margin:4px 0 10px}
+.netp .ncode span{font-size:12px;color:#6b5b47;white-space:nowrap}
+.netp .ncode .btn{min-width:0;padding:6px 16px;font-size:14px}
+.netp .ncode b{font-size:30px;letter-spacing:.3em;font-family:ui-monospace,Menlo,monospace;color:#b3301d}
+.netp .nseats{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:6px}
+.netp .nseats li{display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:10px;padding:6px 8px;border-radius:9px;background:rgba(255,255,255,.55);border:1px solid #cdbb9c}
+.netp .nseats li.nme{border-color:#b3301d;background:#fff6ea}
+.netp .nseats li.off{opacity:.5}
+.netp .nseats li .pt{width:36px;height:36px;margin:0}
+.netp .nseats span{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px;font-size:14px}
+.netp .nseats em{font-style:normal;font-size:10px;padding:1px 6px;border-radius:99px;background:#4a3b2b;color:#f6eedd}
+.netp .nseats small{width:100%;font-size:12px;color:#6b5b47}
+.netp .nlab{margin:10px 0 6px;font-size:13px;color:#5a4a37}
+.netp .nheroes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.netp .nh{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:9px;border:1.5px solid #cdbb9c;background:rgba(255,255,255,.5);font:inherit;font-size:11px;color:#2a2018}
+.netp .nh .pt{width:36px;height:36px;margin:0}
+.netp .nh.on{border-color:#b3301d;background:#fff3e0;box-shadow:0 0 0 2px rgba(179,48,29,.2)}
+.netp .nwait{text-align:center;font-size:13px;color:#5a4a37;margin:12px 0 4px}
+.netp .netx{position:absolute;right:8px;top:8px;width:34px;height:34px;border-radius:50%;border:none;background:transparent;font-size:22px;color:#5a4a37}
 </style>
 
 <svg class="svgdefs" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden">

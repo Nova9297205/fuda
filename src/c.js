@@ -30,11 +30,13 @@ function newRun(opts={}){
   uidN=0;lastEnc=null;document.body.classList.remove('fallen');
   const dl=opts.daily?dailyInfo():null;
   if(dl)ASC=0;
-  seedRng(dl?dl.seed:(Math.random()*4294967296)>>>0);
+  // 通信の協力では、全員が同じ種で始める（opts.seed）
+  seedRng(dl?dl.seed:opts.seed!=null?opts.seed:(Math.random()*4294967296)>>>0);
   const party=dl?[dl.ch]:(opts.party||[opts.ch||'onmyoji']);
   ASC=dl?0:Math.min(ASC_SEL,...party.map(ascMax));
   RUN={floor:0,pos:null,path:[],act:1,seenEv:[],daily:dl?{key:dl.key,label:dl.label,mods:dl.mods.map(m=>m[0])}:null,kills:0,elites:0,merit0:META.merit,cleared1:0,unlockedAsc:0,seq:null,vote:null,chest:null,keys:{}};
   PL=party.map(ch=>mkPlayer(ch,!!dl));
+  if(opts.nicks)PL.forEach((pl,i)=>{if(opts.nicks[i])pl.nick=opts.nicks[i]});
   forAll(()=>{
     if(asc(5))P.deck.push(mk('tatari'));
     if(asc(6))P.hp=Math.round(P.max*.9);

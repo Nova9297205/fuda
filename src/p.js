@@ -16,7 +16,8 @@ const linkPc=pc=>linkTo(pc,CSHARED,()=>CB);
 function setActive(pl){P=pl;C=pl&&pl.pc||null}
 const coop=()=>PL.length>1;
 const alive=pl=>pl.hp>0;
-const plName=pl=>(coop()?NUM[PL.indexOf(pl)]+'・':'')+CHARS[pl.ch||'onmyoji'].n;
+// 通信の協力では、主人公の名の代わりに各自の名前（pl.nick）を出す
+const plName=pl=>(coop()?NUM[PL.indexOf(pl)]+'・':'')+(pl.nick||CHARS[pl.ch||'onmyoji'].n);
 function endCombat(){CB=null;PL.forEach(pl=>{pl.pc=null});C=null}
 function forAll(fn){const cur=P;PL.forEach(pl=>{setActive(pl);fn(pl)});setActive(cur)}
 

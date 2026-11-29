@@ -5,9 +5,13 @@
   "type": "module",
   "scripts": {
     "build": "python3 tools/build.py",
-    "test": "node tests/smoke.mjs"
+    "test": "node tests/smoke.mjs",
+    "test:net": "node tests/net.mjs"
   },
   "devDependencies": {
-    "playwright": "^1.49.0"
+    "playwright": "^1.49.0",
+    "peer": "^1.0.2",
+    "peerjs": "1.5.4",
+    "express": "^4.19.2"
   }
 }
