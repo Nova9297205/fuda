@@ -1037,7 +1037,11 @@ body.washi #app *{text-shadow:none}
 :is(body.washi,.mapov) .node.k-boss{color:#f6eedd;background:radial-gradient(circle at 45% 40%,#c2412a,#8a2414);box-shadow:inset 0 0 0 3px #6e1c10,0 3px 8px rgba(60,20,10,.35)}
 :is(body.washi,.mapov) .node.done{background:#d9cdb2;opacity:.6}
 :is(body.washi,.mapov) .node.cur{opacity:1;box-shadow:inset 0 0 0 3px var(--shu),0 0 0 4px rgba(179,48,29,.18)}
-:is(body.washi,.mapov) .node.fury{color:#f6eedd}
+/* 荒ぶる大妖：和紙の地図でも朱の玉にする（地の色の上書きで、白い字が白い玉に埋もれていた） */
+:is(body.washi,.mapov) .node.fury{color:#f6eedd;background:radial-gradient(circle at 45% 40%,#d0492e,#8a2414);box-shadow:inset 0 0 0 2px #6e1c10,0 2px 6px rgba(120,30,15,.4)}
+:is(body.washi,.mapov) .node.fury.reach{animation:furyw 1.1s ease-in-out infinite}
+@keyframes furyw{50%{box-shadow:inset 0 0 0 2px #6e1c10,0 0 0 5px rgba(196,58,36,.28),0 0 14px rgba(196,58,36,.5)}}
+body.calm :is(body.washi,.mapov) .node.fury.reach,body.calm.washi .node.fury.reach{animation:none}
 body.washi .card{box-shadow:0 1px 0 rgba(255,255,255,.5) inset,0 2px 6px rgba(60,40,20,.28),0 0 0 1px rgba(60,40,20,.18)}
 body.washi .hd,body.washi .keys{background:rgba(255,250,238,.55);box-shadow:inset 0 0 0 1px rgba(60,40,20,.18)}
 
