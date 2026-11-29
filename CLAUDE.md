@@ -8,6 +8,7 @@
 - `python3 tools/build.py --claude`：Claude のアーティファクト用（`dist/fuda_claude.html`。doctype や head の外枠なし）
 - `python3 tools/build.py --regen`：先に絵（`art/mkart.py`：numpy・scipy・Pillow）と筆の字（`fonts/mkfont.py`：fonttools・brotli）を作り直す
 - `npm test`：スマホの大きさ（390×844）で開き、地図から最初の戦いまで進めてエラーがないか見る
+- `npm run test:net`：手元に取り次ぎ（PeerServer）を立てて2台をつなぎ、何十手か進めて、2台の状態の指紋がそろい続けるかを見る
 - 送る前に、必ず組み立てて `npm test` を通す。`main` に送ると GitHub Actions が同じことをして公開する
 
 ## しくみの決まりごと
@@ -18,6 +19,16 @@
 - 保存（`localStorage`）の形を変えるときは、古いセーブを読んでも壊れないようにする
 - Claude の機能（`window.claude`）は、Claude 上でだけある。ないときは、その機能の欄を出さずに動く（番付・セーブの引き継ぎ）。GitHub 版で壊れないようにする
 - `dist/` は手で直さない（毎回作り直す）。`src/artdata.js` も手で直さない（`art/mkart.py` が作る）
+
+## 通信の協力（`src/net.js`）を壊さないために
+
+通信の協力は「全員が同じゲームを同じ乱数で動かし、押した場所だけを配る」作り。次を守らないと、端末ごとに展開がずれる。
+
+- ゲームの中身に関わる乱数は、必ず種つきの `R()`・`rnd()`・`pick()`・`shuffle()` を使う。`Math.random()` は見た目の演出だけ
+- ゲームの中身に関わる処理で、時刻（`Date.now()`）や端末ごとの設定・保存（`localStorage` の中身）を条件にしない。記録（`META`）は旅のあいだ部屋の人のものにそろえている
+- 押して進む部品は、`click` で動かす（`pointerdown` などで動かさない）。新しい画面を足したら、`net.js` の `NET_REP`（配る範囲）と `netOwner`（誰の番か）を見直す
+- 端末ごとにちがってよい値（記録用・画面用）を状態に足したら、`net.js` の `NET_SKIP` に名前を足す（指紋の比べから外す）
+- 演出のあいだは `busy` を立てる。止まっている（`busy` が false で、画面の切り替え中でない）ときだけ、次の操作が配られる
 
 ## 見た目・文章
 
