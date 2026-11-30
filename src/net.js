@@ -106,6 +106,7 @@ function hostRecv(c,m){
     netIssue(s,m.path);return;
   }
   if(m.t==='need'){hostSnapTo(s,false);return}
+  if(m.t==='chat'){hostChat(c,m);return}
 }
 // 親：番号をふって全員に配り、自分も並べる
 function netIssue(seat,path){
@@ -147,6 +148,7 @@ function guestRecv(m){
   if(m.t==='hash'){NET.hashes[m.seq]=m.h;return}
   if(m.t==='snap'){netApplySnap(m);return}
   if(m.t==='busy'){NET.pend=0;toast('ほかの操作と重なった。もう一度');return}
+  if(m.t==='chat'){netChatShow(m);return}
 }
 function guestLost(){
   if(!NET.on||NET.host)return;
@@ -282,7 +284,7 @@ document.addEventListener('click',e=>{
   if(!NET.on)return;
   // 旅の終わりの「もう一度」は、部屋に戻る
   if(e.isTrusted&&e.target.closest('#retry,#again')){e.preventDefault();e.stopImmediatePropagation();lobbyOpen();return}
-  if(!NET.inRun||!e.isTrusted||e.defaultPrevented)return;
+  if(!NET.inRun||!e.isTrusted||e.defaultPrevented||NET.pingMode||e.target.closest('#netbar,#netchat'))return;
   const el=e.target.closest('button,.card,.foe,.node,.cell,.opt,.svc,[data-a],[data-i],[data-k],a')||e.target;
   if(!netShared(el)){NET.localT=Date.now();return}
   NET.localT=0; // 配る操作のあとに開く板は、配られた板
@@ -427,7 +429,8 @@ function netBar(){
     if(NET.viewSeat!==NET.seat)turn=`<b>${seatName(NET.viewSeat)}</b>の代わり ・ `+turn;
     if(k!==NET.lastOwner){if(NET.lastOwner!=null&&(k==='me'||o===NET.seat)&&vis('s-combat'))toast('あなたの番');NET.lastOwner=k}
   }
-  b.innerHTML=`<i class="${NET.host||NET.conns.host?'ok':''}"></i>通信 ${n}人${turn?' ・ '+turn:''}`;
+  b.innerHTML=`<i class="${NET.host||NET.conns.host?'ok':''}"></i>通信 ${n}人${turn?' ・ '+turn:''}<em class="nbsay" aria-hidden="true">合図</em>`;
+  b.setAttribute('role','button');b.setAttribute('aria-label','仲間への合図を開く');
   b.classList.toggle('hudon',!$('hud').hidden);b.hidden=false;
 }
 
@@ -508,3 +511,102 @@ if(NET_OK){
 }
 // 試験用（手元の取り次ぎにつないだときだけ）
 if(/peerhost=/.test(location.search))window.__NET={NET,netOwner,netHash,netJSON,netIdle,seatName,vis,netWhyNot};
+
+/* ---------- 仲間との合図（言葉と印） ----------
+   ・上の「通信」の札を押すと、合図の板が開く：よく使う言葉・好きな言葉（20字まで）・印をつける
+   ・言葉は、送った人の名前の札（上の欄）の下に吹き出しで出る
+   ・印：「印をつける」のあと、妖怪・地図のマス・選択肢をタップすると、全員の画面のそこに、その人の色の印が出る
+   ・合図はゲームの進み方には関わらない（順番待ちもしない） */
+const NET_COL=['#e0603f','#4a86e8','#3fae6a','#d9a62e'];
+const NET_SAY=['いいね！','ありがとう','待って','急いで','任せて','守りを固める','攻める','回復したい','この妖怪を先に','この道に行きたい','ごめん','助けて'];
+const NET_LOG=[];
+NET.pingMode=false;NET.lastSay=0;
+function netChatSend(m){
+  if(!NET.on)return;
+  if(Date.now()-NET.lastSay<700){toast('少し間をあけて');return}
+  NET.lastSay=Date.now();
+  m={t:'chat',seat:NET.seat,...m};
+  netChatShow(m);
+  if(NET.host)netAll(m);else netToHost(m);
+}
+// 親：子の合図をほかの全員に回す
+function hostChat(c,m){
+  const s=NET.seats.findIndex(x=>x.conn===c);if(s<0)return;
+  m={t:'chat',seat:s,kind:m.kind,text:cleanSay(m.text),path:typeof m.path==='string'?m.path.slice(0,80):undefined};
+  netChatShow(m);
+  for(const k in NET.conns)if(+k!==s)netSend(NET.conns[k],m);
+}
+const cleanSay=t=>String(t||'').replace(/[<>&"'`\\]/g,'').replace(/\s+/g,' ').trim().slice(0,20);
+function netChatShow(m){
+  const who=m.seat===NET.seat?'あなた':seatName(m.seat),col=NET_COL[m.seat%4];
+  if(m.kind==='ping'){
+    const el=m.path&&netFind(m.path);
+    NET_LOG.push({seat:m.seat,text:'（印）'});
+    if(el){
+      el.classList.remove('netping');void el.offsetWidth;
+      el.style.setProperty('--npc',col);el.classList.add('netping');
+      const tag=mkEl('span','netptag',who);tag.style.background=col;el.appendChild(tag);
+      setTimeout(()=>{el.classList.remove('netping');tag.remove()},3200);
+    }else toast(`${who}が印をつけた`);
+    SFX.play&&SFX.play('tap');
+  }else{
+    const text=cleanSay(m.text);if(!text)return;
+    NET_LOG.push({seat:m.seat,text});
+    netBubble(m.seat,text,col);
+  }
+  while(NET_LOG.length>12)NET_LOG.shift();
+  if($('netchat')&&!$('netchat').hidden)netChatRender();
+}
+// 吹き出し：送った人の名前の札の下（札が見えないときは、短いお知らせ）
+function netBubble(seat,text,col){
+  const chip=$('pt'+seat),who=seat===NET.seat?'あなた':seatName(seat);
+  if(!chip||!chip.offsetParent){toast(`${who}：${text}`,2600);return}
+  document.querySelectorAll(`.netbub[data-s="${seat}"]`).forEach(x=>x.remove());
+  const r=chip.getBoundingClientRect(),b=mkEl('div','netbub');b.dataset.s=seat;b.style.setProperty('--npc',col);
+  b.textContent=text;document.body.appendChild(b);
+  const w=b.offsetWidth,x=Math.max(6,Math.min(innerWidth-w-6,r.left+r.width/2-w/2));
+  b.style.left=x+'px';b.style.top=(r.bottom+6)+'px';
+  b.style.setProperty('--ax',(r.left+r.width/2-x)+'px');
+  setTimeout(()=>b.classList.add('out'),3200);setTimeout(()=>b.remove(),3700);
+}
+// 合図の板
+function netChatOpen(){
+  let o=$('netchat');
+  if(!o){o=mkEl('div','netchat');o.id='netchat';o.setAttribute('role','dialog');o.setAttribute('aria-label','仲間への合図');document.body.appendChild(o)}
+  o.hidden=false;netChatRender();
+}
+function netChatClose(){const o=$('netchat');if(o)o.hidden=true}
+function netChatRender(){
+  const o=$('netchat');if(!o)return;
+  const keep=$('ncTxt')&&$('ncTxt').value||'';
+  const log=NET_LOG.slice(-6).map(x=>`<li><b style="color:${NET_COL[x.seat%4]}">${x.seat===NET.seat?'あなた':seatName(x.seat)}</b>${x.text}</li>`).join('');
+  o.innerHTML=`<div class="ncp"><div class="nchead"><b>仲間への合図</b><button class="ncx" id="ncX" aria-label="閉じる">×</button></div>
+    ${log?`<ul class="nclog">${log}</ul>`:''}
+    <div class="ncsay">${NET_SAY.map(t=>`<button data-say="${t}">${t}</button>`).join('')}</div>
+    <div class="ncrow"><input id="ncTxt" maxlength="20" placeholder="ひとこと（20字まで）" enterkeyhint="send"><button class="btn primary" id="ncGo">送る</button></div>
+    <button class="btn ncpin" id="ncPin">印をつける<small>妖怪・地図のマス・選択肢をタップ</small></button></div>`;
+  $('ncTxt').value=keep;
+}
+document.addEventListener('click',e=>{
+  if(!NET.on)return;
+  // 上の「通信」の札で、合図の板を開く
+  if(e.target.closest('#netbar')){e.preventDefault();e.stopImmediatePropagation();netChatOpen();return}
+  const o=$('netchat');
+  if(o&&!o.hidden&&o.contains(e.target)){
+    const b=e.target.closest('button');if(!b)return;
+    if(b.id==='ncX'){netChatClose();return}
+    if(b.dataset.say){netChatSend({kind:'say',text:b.dataset.say});netChatClose();return}
+    if(b.id==='ncGo'){const t=cleanSay($('ncTxt').value);if(t){netChatSend({kind:'say',text:t});$('ncTxt').value='';netChatClose()}return}
+    if(b.id==='ncPin'){netChatClose();NET.pingMode=true;document.body.classList.add('netpinging');toast('印をつけたい所をタップ（やめるときは上の「通信」）',3000);return}
+    return;
+  }
+  // 印をつける：次にタップした妖怪・マス・選択肢に印（ゲームの操作にはしない）
+  if(NET.pingMode&&e.isTrusted){
+    const t=e.target.closest('#foes .foe,#mapNodes .node,.opt,.cell,.svc');
+    NET.pingMode=false;document.body.classList.remove('netpinging');
+    e.preventDefault();e.stopImmediatePropagation();
+    if(!t){toast('印をやめた');return}
+    const path=netPath(t);if(path)netChatSend({kind:'ping',path});
+  }
+},true);
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.id==='ncTxt'){e.preventDefault();$('ncGo').click()}});

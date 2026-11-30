@@ -126,13 +126,19 @@ function reachable(){
 function renderParty(){
   const pt=$('party');pt.hidden=!coop();
   if(!coop())return;
-  if(pt.children.length!==PL.length)pt.innerHTML=PL.map((pl,i)=>`<button class="pchip" id="pt${i}" data-i="${i}"><b></b><span class="hpx"></span><span class="bk"></span></button>`).join('');
+  if(pt.children.length!==PL.length)pt.innerHTML=PL.map((pl,i)=>`<button class="pchip" id="pt${i}" data-i="${i}"><b></b><span class="nn"></span><span class="pbar"><i class="hpf"></i><i class="bkf"></i></span><span class="hpx"></span><span class="bk"></span></button>`).join('');
   PL.forEach((pl,i)=>{
     const el=pt.children[i];
     el.classList.toggle('on',pl===P);el.classList.toggle('down',pl.hp<=0);el.classList.toggle('done',!!(pl.pc&&pl.pc.done&&pl.hp>0));el.classList.toggle('bake',!!(pl.pc&&pl.st.bake));
     setFace(el.querySelector('b'),faceKey(pl));
     el.querySelector('.hpx').textContent=`${pl.hp}/${pl.max}`;
     el.querySelector('.bk').textContent=pl.pc&&pl.block?'守'+pl.block:'';
+    // 体力はバーで（守りは右から青く重ねる）。通信の協力では名前も小さく
+    const r=Math.max(0,pl.hp)/pl.max,bar=el.querySelector('.pbar');
+    bar.querySelector('.hpf').style.width=(r*100)+'%';
+    bar.querySelector('.bkf').style.width=(pl.pc&&pl.block?Math.min(100,pl.block/pl.max*100):0)+'%';
+    bar.classList.toggle('low',r<=.3);bar.classList.toggle('mid',r>.3&&r<=.6);
+    el.querySelector('.nn').textContent=pl.nick||'';
     el.setAttribute('aria-label',`${plName(pl)} 体力${pl.hp}/${pl.max}`);
   });
 }
@@ -143,6 +149,7 @@ function renderHUD(){
   setFace($('hFace'),faceKey(P));
   const hpMax=P.max;rollNum($('hHp'),P.hp,v=>`${v}/${hpMax}`); // 数字が回るあいだに操作中の人が替わっても、自分の最大値のまま
   $('hHpBar').style.width=(P.hp/P.max*100)+'%';
+  {const r=P.hp/P.max,hb=$('hHpBar').parentElement;hb.classList.toggle('low',r<=.3);hb.classList.toggle('mid',r>.3&&r<=.6)}
   rollNum($('hGold'),P.gold);
   $('hFloor').textContent=RUN&&RUN.endless?`無間${Math.max(0,P.floor-FLOORS*2)}`:RUN&&RUN.ura?'根の国':`${P.floor}/${P.act>=2?FLOORS*2:FLOORS}`;
   renderKeys();
