@@ -25,7 +25,7 @@ html,body{height:100%;margin:0;overflow:hidden}
 body{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .92 0 0 0 0 .9 0 0 0 0 .85 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E"),radial-gradient(110% 50% at 50% -8%,rgba(70,74,96,.55),transparent 70%),linear-gradient(180deg,#191b26,#11131c 60%,#0d0f16);color:var(--ink);font-family:var(--f-ui);-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 button:focus-visible{outline:2px solid var(--kin);outline-offset:2px}
-#app{height:100%;max-width:480px;margin:0 auto;box-sizing:border-box;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:10px 12px;display:flex;flex-direction:column;gap:8px}
+#app{height:100%;max-width:480px;margin:0 auto;box-sizing:border-box;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-top:calc(env(safe-area-inset-top,0px) + 10px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 12px);display:flex;flex-direction:column;gap:8px} /* 上下は、時計・ホームの帯の下から（全画面で開いたとき・iPhone の Safari で画面の端まで描くとき） */
 #app.hurt::after{content:"";position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 70px rgba(220,74,48,.6);animation:fade .5s forwards;z-index:15}
 .screen{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
 
