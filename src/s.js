@@ -67,15 +67,15 @@ const RISKS={
   poor:{l:'路銀を捧げて',s:'金をすべて失う。ランダムな札3枚を鍛え、霊薬を2つ得る',go:()=>{P.gold=0;const u=upgradeRandom(3);gainPot();gainPot();return `${names(u)}が鍛えられた。霊薬を2つ得た。`}}
 };
 const boonOpts=()=>[...shuffle(Object.keys(BOONS)).slice(0,perk('boon4')?3:2),'!'+pick(Object.keys(RISKS))];
-function openBoon(opts){
+function openBoon(opts,resolved){
   if(!opts)opts=boonOpts();
-  curEv='boon';show('event');save('boon',{opts});
+  curEv='boon';show('event');if(!resolved)save('boon',{opts});
   const b=$('eventBody');
   b.innerHTML=`<div class="evg" aria-hidden="true">祠</div><h2>出立の儀</h2>${whoHTML()}<p class="lead">山の入口の祠で、旅の加護を一つだけ願える。${coop()?'加護は1人ずつ選ぶ。':''}</p>`;
   opts.forEach(id=>{
     const risk=id[0]==='!',o=risk?RISKS[id.slice(1)]:BOONS[id];
     const v=mkEl('button','opt'+(risk?' risk':''),`<strong>${o.l}</strong><span>${o.s}</span>`);
-    v.onclick=()=>chooseBoon(o);b.appendChild(v);
+    v.onclick=()=>chooseBoon(o);if(!resolved)b.appendChild(v);
   });
   b.scrollTop=0;renderHUD();
 }

@@ -21,10 +21,26 @@ const plName=pl=>(coop()?NUM[PL.indexOf(pl)]+'・':'')+(pl.nick||CHARS[pl.ch||'o
 function endCombat(){CB=null;PL.forEach(pl=>{pl.pc=null});C=null}
 function forAll(fn){const cur=P;PL.forEach(pl=>{setActive(pl);fn(pl)});setActive(cur)}
 
-/* 1人ずつ順に受け取る場面（報酬・出立の儀・焚き火・出来事・札選び） */
-function startSeq(type,data){RUN.seq={type,i:0,...data};setActive(PL[0]);openSeq()}
+/* 1人ずつ順に受け取る場面（報酬・出立の儀・焚き火・出来事・札選び）
+   通信の協力では「同時に」（par）：各自が自分の分を自分の画面で選び、全員が終えたら先へ進む。
+   s.i はそのとき操作している人（各端末の見せ方で変わるので、状態の比べには入れない）、s.done[人] は終えたかどうか、s.res[人] は出来事の結果 */
+function startSeq(type,data){
+  RUN.seq={type,i:0,...data};
+  if(NET.inRun&&coop()){
+    const s=RUN.seq;s.par=1;s.done=PL.map(()=>false);s.res={};
+    // 報酬の金・御守・霊薬は、始めに全員分を受け取っておく（画面を開く順で状態が変わらないように）
+    if(type==='reward'){const cur=P;PL.forEach((pl,i)=>{setActive(pl);applyReward(s.list[i])});setActive(cur)}
+    setActive(PL[0]);netSeqRender(NET.viewSeat);return;
+  }
+  setActive(PL[0]);openSeq();
+}
 function openSeq(){
   const s=RUN.seq;
+  // 同時に選ぶときは、すでに選んだ人の結果をそのまま出す
+  if(s.par&&s.res&&s.res[s.i]){
+    if(s.type==='boon')openBoon(s.opts[s.i],true);else openEvent(s.ev,true);
+    showEvRes(s.res[s.i]);renderHUD();return;
+  }
   if(s.type==='reward')openReward(s.list[s.i]);
   else if(s.type==='boon')openBoon(s.opts[s.i]);
   else if(s.type==='rest')openRest();
@@ -34,11 +50,19 @@ function openSeq(){
 }
 function proceed(){
   const s=RUN&&RUN.seq;
-  if(s&&s.i<PL.length-1){s.i++;setActive(PL[s.i]);openSeq();return}
+  if(s&&s.par){
+    s.done[s.i]=true;
+    const left=s.done.findIndex(d=>!d);
+    if(left>=0){
+      if(NET.inRun)netSeqRender(NET.viewSeat);   // 自分の画面：まだなら自分の分、終えていれば仲間を待つ
+      else{s.i=left;setActive(PL[left]);openSeq()} // 通信が切れて1台に戻ったら、残りの人を順に
+      return;
+    }
+  }else if(s&&s.i<PL.length-1){s.i++;setActive(PL[s.i]);openSeq();return}
   if(RUN)RUN.seq=null;
   setActive(PL[0]);toMap();
 }
-const whoHTML=()=>coop()?`<p class="who">${faceHTML(faceKey(P))}${plName(P)}の番</p>`:'';
+const whoHTML=()=>coop()&&!(RUN&&RUN.seq&&RUN.seq.par)?`<p class="who">${faceHTML(faceKey(P))}${plName(P)}の番</p>`:'';
 function openPick(){
   const s=RUN.seq;show('event');curEv='pick';
   const b=$('eventBody');

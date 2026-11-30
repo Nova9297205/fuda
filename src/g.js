@@ -129,12 +129,18 @@ function evResult(r){
   if(typeof r==='string')r={text:r};
   if(r.fight||r.elite){toast(r.text);RUN.seq=null;startCombat(pickEnc(r.elite?elitePool():fightPool()),r.elite?'elite':'fight');return}
   if(r.perCards){const rar=r.perCards;startSeq('pick',{text:r.text,list:PL.map(pl=>{setActive(pl);return rollCards(3,false,rar)})});return}
+  // 同時に選ぶときは、結果を人ごとに覚えておく（画面を出し直しても、選び直せないように）
+  if(RUN.seq&&RUN.seq.par){RUN.seq.res[RUN.seq.i]=r}
+  showEvRes(r);
+  save('event',{ev:curEv,res:r});
+}
+function showEvRes(r){
   const b=$('eventBody');
   b.querySelectorAll('.opt,.vlist').forEach(x=>x.remove());
   b.appendChild(mkEl('p','evres',r.text));
   const more=moreSeq();
   if(r.cards)cardChoice(b,r.cards,more?'選ばずに次の人へ':'選ばずに進む');
   else b.appendChild(btn(more?'次の人へ':'先へ進む','primary',proceed));
-  renderHUD();save('event',{ev:curEv,res:r});
+  renderHUD();
 }
-const moreSeq=()=>!!(RUN&&RUN.seq&&RUN.seq.i<PL.length-1);
+const moreSeq=()=>!!(RUN&&RUN.seq&&!RUN.seq.par&&RUN.seq.i<PL.length-1);

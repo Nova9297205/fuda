@@ -8,7 +8,7 @@
    ・つなぎ方：PeerJS（無料の取り次ぎ）で端末どうしを直接つなぐ。サーバーは要らない
    Claude 上の版（window.claude がある）では出さない（つなぐ先が使えないため）                                       */
 const NET={on:false,host:false,seat:-1,code:'',peer:null,conns:{},seats:[],seq:0,applied:0,q:[],hashes:{},canon:0,inRun:false,
-  qt:0,needCanon:false,lastOwner:null,localT:0,backup:null,pend:0,cid:'',lastHashSent:-1,waitSnap:false};
+  qt:0,needCanon:false,lastOwner:null,localT:0,backup:null,pend:0,cid:'',lastHashSent:-1,waitSnap:false,viewSeat:0,viewDirty:false,lock:null,lastSeat:0};
 const NET_OK=!window.claude&&typeof RTCPeerConnection!=='undefined';
 const NET_MAX=4;
 const NET_CODE_CH='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -47,7 +47,7 @@ async function netCreate(){
     const code=Array.from({length:4},()=>NET_CODE_CH[Math.floor(Math.random()*NET_CODE_CH.length)]).join('');
     const peer=new window.Peer(peerId(code),peerOpts());
     peer.on('open',()=>{
-      NET.on=true;NET.host=true;NET.seat=0;NET.code=code;NET.peer=peer;NET.seq=0;NET.applied=0;NET.q=[];
+      NET.on=true;NET.host=true;NET.seat=0;NET.viewSeat=0;NET.code=code;NET.peer=peer;NET.seq=0;NET.applied=0;NET.q=[];
       NET.seats=[{nick:cleanNick(netNick()),ch:store.get('netch','samurai'),cid:NET.cid,on:true}];
       NET_STATUS='';lobbyRender();
     });
@@ -95,7 +95,7 @@ function hostRecv(c,m){
     netSend(c,{t:'seat',seat:s,code:NET.code});
     if(NET.inRun){hostSnapTo(s,true)}
     lobbySync();lobbyRender();netBar();
-    if(NET.inRun)toast(`${S.nick}が戻ってきた`);
+    if(NET.inRun){toast(`${S.nick}が戻ってきた`);if(NET.viewSeat===s){NET.viewSeat=NET.seat;NET.viewDirty=true}}
     return;
   }
   const s=NET.seats.findIndex(x=>x.conn===c);if(s<0)return;
@@ -140,7 +140,7 @@ function guestRecv(m){
   NET.lastHost=Date.now();
   if(m.t==='ping'){netToHost({t:'pong'});return}
   if(m.t==='no'){netStatus(m.why);netLeave(true);return}
-  if(m.t==='seat'){NET.seat=m.seat;NET_STATUS='';lobbyRender();return}
+  if(m.t==='seat'){NET.seat=m.seat;NET.viewSeat=m.seat;NET_STATUS='';lobbyRender();return}
   if(m.t==='lobby'){NET.seats=m.seats;if(!NET.inRun)lobbyRender();netBar();return}
   if(m.t==='start'){lobbyClose();netBegin(m);return}
   if(m.t==='do'){if(m.seq>NET.applied&&!NET.q.some(x=>x.seq===m.seq))NET.q.push(m);NET.q.sort((a,b)=>a.seq-b.seq);return}
@@ -182,15 +182,15 @@ function netEnd(){
 }
 function netBegin(m){
   netEnterSession(m);
-  NET.inRun=true;NET.seq=0;NET.applied=0;NET.q=NET.q.filter(a=>a.seq>0);NET.qt=0;NET.needCanon=true;NET.lastOwner=null;NET.waitSnap=false;
+  NET.inRun=true;NET.seq=0;NET.applied=0;NET.q=NET.q.filter(a=>a.seq>0);NET.qt=0;NET.needCanon=true;NET.lastOwner=null;NET.waitSnap=false;NET.viewSeat=NET.seat;NET.lock=null;
   if(m.snap){netApplySnap(m.snap);return}
   newRun({party:m.party,seed:m.seed,nicks:m.nicks});
-  NET.canon=PL.indexOf(P);netBar();
+  NET.canon=PL.indexOf(P);NET.viewDirty=true;netBar();
 }
 
 /* --- 状態の指紋と、まるごとの受け渡し --- */
-const NET_SKIP=new Set(['stat','els','shown','info','ms']); // 記録用・画面用・遊んだ時間は端末ごとにちがってよい
-function netJSON(){try{return JSON.stringify({RUN,PL,CB,MAP,SHOP,ASC,lastEnc,uidN,r:rngS},(k,v)=>NET_SKIP.has(k)?undefined:v instanceof Set?[...v]:v)}catch(e){return ''}}
+const NET_SKIP=new Set(['stat','els','shown','info','ms','kmAnim']); // 記録用・画面用・遊んだ時間は端末ごとにちがってよい
+function netJSON(){try{return JSON.stringify({RUN,PL,CB,MAP,SHOP,ASC,lastEnc,uidN,r:rngS},function(k,v){if(NET_SKIP.has(k)||(k==='i'&&RUN&&this===RUN.seq&&RUN.seq.par))return undefined;return v instanceof Set?[...v]:v})}catch(e){return ''}}
 function netHash(){
   const s=netJSON();if(!s)return 'x';
   let h=0x811c9dc5;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}
@@ -215,7 +215,7 @@ function netApplySnap(m){
   NET.waitSnap=false;
   closeLocalViews();
   store.set('run',m.run);resume();
-  NET.applied=m.seq;NET.canon=m.canon||0;NET.q=NET.q.filter(a=>a.seq>m.seq);NET.hashes={};NET.qt=0;NET.needCanon=false;
+  NET.applied=m.seq;NET.canon=m.canon||0;NET.q=NET.q.filter(a=>a.seq>m.seq);NET.hashes={};NET.qt=0;NET.needCanon=false;NET.viewDirty=true;NET.lock=null;
   netBar();
 }
 
@@ -239,26 +239,35 @@ function netShared(el){
   if(el.closest('#sheet'))return $('sheet').dataset.net==='1';
   if(el.closest('#ovl'))return $('ovl').dataset.net==='1';
   if(el.closest('#mapOv'))return false;
-  if(el.closest('#party'))return vis('s-combat')&&!!CB;
+  if(el.closest('#party'))return false;
   if(el.closest('#pots'))return vis('s-combat')&&!!CB;
   if(el.closest(NET_LOCAL))return false;
   return !!el.closest(NET_REP);
 }
 // 番の人（-1 は誰でも）
+// 戦い・茶屋・同時に選ぶ場面は各自が自分の分を（-1）。投票は投票の番の人。そのほかは部屋の人
 function netOwner(el){
   if(el&&el.closest('#ovl'))return -1;
-  if(vis('s-combat'))return CB&&P?PL.indexOf(P):0;
-  if(vis('s-shop'))return el&&el.closest('#shopBody')&&el.closest('.btn.primary')?0:-1; // 茶屋を出るのは部屋の人
-  if(vis('s-map')){if(RUN&&RUN.vote&&RUN.vote.key==='map'){const v=voter();return v>=0?v:-1}return 0}
-  if(RUN&&RUN.seq)return RUN.seq.i;
+  if(vis('s-combat')&&CB)return -1;
+  if(vis('s-shop'))return -1;
+  if(RUN&&RUN.vote&&(vis('s-map')||vis('s-event'))&&!(RUN.seq&&RUN.seq.par)){const v=voter();return v>=0?v:-1}
+  if(vis('s-map'))return 0;
+  if(RUN&&RUN.seq)return RUN.seq.par?-1:RUN.seq.i;
   return 0;
+}
+// 自分（または代わりに動かす人）の分がまだ動けるか。だめなら理由
+function netWhyNot(seat,el){
+  const pl=PL[seat];if(!pl)return '少し待って';
+  if(NET.lock&&NET.lock.seat!==seat&&!(el&&el.closest('#sheet')))return `${seatName(NET.lock.seat)}が札を選んでいる。少し待って`;
+  if(vis('s-combat')&&CB){
+    if(!alive(pl))return '倒れている。仲間の勝利を待とう';
+    if(!pl.pc||pl.pc.done)return '番を終えた。仲間を待っている';
+  }
+  if(RUN&&RUN.seq&&RUN.seq.par&&RUN.seq.done[seat]&&!vis('s-combat'))return '選び終えた。仲間を待っている';
+  return '';
 }
 const seatName=s=>s===NET.seat?'あなた':(NET.seats[s]&&NET.seats[s].nick)||NUM[s];
 const seatOn=s=>s===NET.seat||(NET.seats[s]&&NET.seats[s].on!==false);
-function netCanAct(owner){
-  if(owner<0||owner===NET.seat)return true;
-  return NET.host&&!seatOn(owner); // 切れた人の番は、部屋の人が代わりに
-}
 function netIdle(){return !busy&&!document.querySelector('.wipe,.bossin,#tflood.on')}
 function closeLocalViews(){
   if(vis('sheet')&&$('sheet').dataset.net!=='1')$('shX').click();
@@ -280,31 +289,80 @@ document.addEventListener('click',e=>{
   e.preventDefault();e.stopImmediatePropagation();
   if(NET.pend&&Date.now()-NET.pend<2500)return;
   if(!netIdle()||NET.q.length||(NET.host&&NET.applied!==NET.seq)){toast('少し待って');return}
-  const own=netOwner(el);
-  if(!netCanAct(own)){toast(`${seatName(own)}の番`);return}
+  // 番が決まっている場面（投票など）は、その番の人として押す（部屋の人は、切れた人の番も押せる）。そのほかは自分の画面の人として
+  const own=netOwner(el);let seat=NET.viewSeat;
+  if(own>=0){if(own===NET.seat||(NET.host&&!seatOn(own)))seat=own;else{toast(`${seatName(own)}の番`);return}}
+  else if(seat!==NET.seat&&!(NET.host&&!seatOn(seat))){NET.viewSeat=NET.seat;netShowView();return}
+  const why=netWhyNot(seat,el);if(why){toast(why);return}
   // ターン終了の確かめ（各自の設定で、送る前に1度止める）
-  if(el.id==='endTurn'&&NET.backup&&NET.backup.confirm&&C&&C.energy>0&&C.hand.some(canPlay)&&Date.now()-(NET.endArm||0)>=2500){NET.endArm=Date.now();toast(`まだ使える札がある（気が${C.energy}残っている）。もう一度押すと番を終える`);return}
+  if(el.id==='endTurn'&&NET.backup&&NET.backup.confirm&&netAs(()=>C&&C.energy>0&&C.hand.some(canPlay))&&Date.now()-(NET.endArm||0)>=2500){NET.endArm=Date.now();toast('まだ使える札がある。もう一度押すと番を終える');return}
   NET.endArm=0;
   // 押した要素そのもの（札の中の字など）を名前にする。全員の画面の形は同じなので、同じものが押される
   const path=netPath(e.target)||netPath(el);if(!path)return;
-  if(NET.host)netIssue(NET.seat,path);
+  if(NET.host)netIssue(seat,path);
   else{NET.pend=Date.now();netToHost({t:'act',base:NET.applied,path})}
 },true);
 
-/* --- 配られた操作を、止まっているときに順に押す --- */
+document.addEventListener('click',e=>{
+  if(!NET.inRun||!e.isTrusted)return;
+  const b=e.target.closest('#party [id^="pt"],#party .pt');if(!b&&!e.target.closest('#party'))return;
+  e.preventDefault();e.stopImmediatePropagation();
+  const ix=[...$('party').children].indexOf(e.target.closest('#party > *'));const pl=PL[ix];if(!pl)return;
+  if(ix===NET.seat){if(NET.viewSeat!==NET.seat){NET.viewSeat=NET.seat;netShowView()}return}
+  if(NET.host&&!seatOn(ix)){NET.viewSeat=ix;netShowView();toast(`${seatName(ix)}の代わりに動かす（自分の名前で戻る）`);return}
+  toast(`${plName(pl)}：体力${pl.hp}/${pl.max}${pl.pc&&pl.pc.done?'・番を終えた':''}`);
+},true);
+
+/* --- 配られた操作を、止まっているときに順に押す ---
+   押した人の画面と同じ形にしてから押す：その人を操作中にして、その人の分の画面を出してから同じ場所を押し、すぐ自分の画面に戻す
+   （同じ一瞬のうちなので、ほかの人の画面がちらつくことはない） */
 function netApply(a){
   closeLocalViews();
+  const seat=a.seat,mine=NET.viewSeat;NET.lastSeat=seat;
   if(PL&&PL[NET.canon])setActive(PL[NET.canon]);
-  if(vis('s-shop')&&PL[a.seat]){setActive(PL[a.seat]);renderShop()}
-  else if(vis('s-map')){renderHUD()}
+  if(netPerSeat()&&PL[seat]){setActive(PL[seat]);NET.viewSeat=seat;netShowView(true)}
   const el=netFind(a.path);
-  if(!el){netResync();return}
+  if(!el){NET.viewSeat=mine;netResync();return}
   const sh=$('sheet').hidden,ov=$('ovl').hidden;
   NET.applying=true;
   try{el.click()}catch(err){console.error(err)}
   NET.applying=false;
-  if(sh&&!$('sheet').hidden)$('sheet').dataset.net='1';
+  NET.viewSeat=mine;
+  if(sh&&!$('sheet').hidden){$('sheet').dataset.net='1';netLockSheet(seat)}
   if(ov&&!$('ovl').hidden)$('ovl').dataset.net='1';
+  // 止まっていれば、すぐ自分の画面に戻す（戦いの演出中は、描き直しのたびに自分の分が映る）
+  if(!busy){NET.canon=P&&PL?Math.max(0,PL.indexOf(P)):0;NET.needCanon=false;netShowView()}
+  else{NET.needCanon=true;NET.viewDirty=true;if(CB&&vis('s-combat'))render()}
+}
+// 人ごとに画面がちがう場面（戦い・茶屋・同時に選ぶ場面）
+const netPerSeat=()=>(vis('s-combat')&&!!CB)||vis('s-shop')||!!(RUN&&RUN.seq&&RUN.seq.par);
+// 自分の画面（NET.viewSeat の人の分）を出し直す。forSeat=true は「押す前に、押した人の画面にする」
+function netShowView(forSeat){
+  NET.viewDirty=false;
+  const v=PL&&PL[NET.viewSeat];if(!v)return;
+  if(vis('s-combat')&&CB){render();return}
+  if(vis('s-shop')&&SHOP){setActive(v);renderShop();return}
+  if(RUN&&RUN.seq&&RUN.seq.par){netSeqRender(NET.viewSeat);return}
+  if(!forSeat)renderHUD();
+}
+// 同時に選ぶ場面：その人がまだなら、その人の分を開く。終えていれば仲間を待つ
+function netSeqRender(i){
+  const s=RUN.seq;if(!s)return;
+  if(s.done&&s.done[i]){
+    show('event');curEv='wait';
+    const left=PL.map((pl,j)=>s.done[j]?null:plName(pl)).filter(Boolean);
+    setActive(PL[i]);
+    $('eventBody').innerHTML=`<div class="evg" aria-hidden="true">待</div><h2>仲間を待っている</h2><p class="lead">${left.length?`まだ選んでいる：${left.join('、')}`:'まもなく先へ進む'}</p>`;
+    renderHUD();return;
+  }
+  s.i=i;setActive(PL[i]);openSeq();
+}
+// 誰かが札を選んでいるあいだ（札の一覧が開いている）は、ほかの人の画面ではその一覧を隠す
+function netLockSheet(seat){
+  NET.lock={seat};
+  const mine=seat===NET.viewSeat;
+  $('sheet').classList.toggle('nethide',!mine);
+  if(!mine)toast(`${seatName(seat)}が札を選んでいる`);
 }
 function netResync(){
   if(NET.host||NET.waitSnap)return;
@@ -316,7 +374,8 @@ setInterval(()=>{
   // 旅が終わったら、部屋に戻る
   if(vis('s-end')||vis('s-title')){if(vis('s-end')){netEnd();netBar();lobbySync()}return}
   // 開いた板（札の一覧・お知らせ）が、配られた操作で開いたものかどうか
-  for(const id of ['sheet','ovl']){const d=$(id).dataset;if($(id).hidden)delete d.net;else if(d.net==null)d.net=Date.now()-NET.localT>400?'1':'0'}
+  for(const id of ['sheet','ovl']){const d=$(id).dataset;if($(id).hidden)delete d.net;else if(d.net==null){d.net=Date.now()-NET.localT>400?'1':'0';if(id==='sheet'&&d.net==='1')netLockSheet(NET.lastSeat)}}
+  if(NET.lock&&$('sheet').hidden){NET.lock=null;$('sheet').classList.remove('nethide')}
   if(NET.pend&&Date.now()-NET.pend>2500)NET.pend=0;
   if(!netIdle()){NET.qt=0;return}
   if(!NET.qt){NET.qt=Date.now();return}
@@ -327,15 +386,32 @@ setInterval(()=>{
   if(a&&a.seq<=NET.applied){NET.q.shift();return}
   if(a&&a.seq>NET.applied+1&&!NET.host){netResync();return}
   // すべて押し終えて、しばらく（0.7秒）止まっている：指紋を合わせる（画面の切り替えの途中で比べないように）
-  netLocalView();netBar();
+  if(NET.viewDirty)netShowView();
+  netBar();
   if(Date.now()-NET.qt<700)return;
   if(NET.host){if(NET.lastHashSent!==NET.applied){NET.lastHashSent=NET.applied;netAll({t:'hash',seq:NET.applied,h:netHash()})}}
   else if(NET.hashes[NET.applied]){const h=NET.hashes[NET.applied];NET.hashes={};if(h!==netHash()){console.warn('net: resync at',NET.applied);netResync()}}
 },60);
-// 自分の画面だけの見せ方：茶屋では自分の店を出す
-function netLocalView(){
-  if(vis('s-shop')&&PL[NET.seat]&&P!==PL[NET.seat]){setActive(PL[NET.seat]);renderShop()}
+
+/* --- 自分の画面には、自分（NET.viewSeat）の分を映す ---
+   戦いの中身（だれが札を使っているか P）はそのままにして、描くあいだだけ自分に切り替える */
+const _render=render,_renderHUD=renderHUD,_unitEl=unitEl,_achieve=achieve;
+let NET_VIEWING=false;
+function netAs(fn){
+  const v=NET.inRun&&PL&&PL[NET.viewSeat];
+  if(!v||v===P||NET_VIEWING||(CB&&!v.pc&&vis('s-combat')))return fn();
+  const p=P;NET_VIEWING=true;setActive(v);
+  try{return fn()}finally{setActive(p);NET_VIEWING=false}
 }
+render=function(){return netAs(_render)};
+renderHUD=function(){return netAs(_renderHUD)};
+// 演出（数字・揺れ）の行き先：自分の人なら下の欄、仲間なら上の名前の札
+unitEl=function(u){
+  if(NET.inRun&&PL.includes(u)){const v=PL[NET.viewSeat];return coop()&&(u!==v||(CB&&CB.phase==='foe'))?$('pt'+PL.indexOf(u)):$('me')}
+  return _unitEl(u);
+};
+// 自分の画面のために描いているあいだは、称号などを数えない（数えるのは本当に操作している人の分だけ）
+achieve=function(...a){if(NET_VIEWING)return;return _achieve(...a)};
 
 /* --- 画面の上の小さな札：つながっている人数と、誰の番か --- */
 function netBar(){
@@ -344,10 +420,12 @@ function netBar(){
   if(!b){b=mkEl('div','netbar');b.id='netbar';b.setAttribute('aria-live','polite');document.body.appendChild(b)}
   const n=NET.host?NET.seats.filter((x,i)=>i===0||x.on).length:NET.seats.filter(x=>x.on!==false).length;
   let turn='';
-  if(NET.inRun&&!vis('s-end')&&!vis('s-title')){
-    const o=netOwner(null);
-    turn=o<0?'<b>全員</b>':o===NET.seat?'<b class="nmy">あなたの番</b>':`<b>${seatName(o)}</b>の番`;
-    if(o!==NET.lastOwner){if(NET.lastOwner!=null&&o===NET.seat)toast('あなたの番');NET.lastOwner=o}
+  if(NET.inRun&&!vis('s-end')&&!vis('s-title')&&PL&&PL.length){
+    const o=netOwner(null),why=netWhyNot(NET.viewSeat,null);
+    const k=o>=0?'s'+o:why?'w':'me';
+    turn=o>=0?(o===NET.seat?'<b class="nmy">あなたの番</b>':`<b>${seatName(o)}</b>の番`):why?`<b>${why.replace(/。.*$/,'')}</b>`:'<b class="nmy">あなたの番</b>（みんな同時に）';
+    if(NET.viewSeat!==NET.seat)turn=`<b>${seatName(NET.viewSeat)}</b>の代わり ・ `+turn;
+    if(k!==NET.lastOwner){if(NET.lastOwner!=null&&(k==='me'||o===NET.seat)&&vis('s-combat'))toast('あなたの番');NET.lastOwner=k}
   }
   b.innerHTML=`<i class="${NET.host||NET.conns.host?'ok':''}"></i>通信 ${n}人${turn?' ・ '+turn:''}`;
   b.classList.toggle('hudon',!$('hud').hidden);b.hidden=false;
@@ -429,4 +507,4 @@ if(NET_OK){
   if(new URLSearchParams(location.search).get('room'))setTimeout(lobbyOpen,600);
 }
 // 試験用（手元の取り次ぎにつないだときだけ）
-if(/peerhost=/.test(location.search))window.__NET={NET,netOwner,netHash,netJSON,netIdle,seatName,vis};
+if(/peerhost=/.test(location.search))window.__NET={NET,netOwner,netHash,netJSON,netIdle,seatName,vis,netWhyNot};

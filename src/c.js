@@ -141,7 +141,7 @@ function renderHUD(){
   renderParty();
   document.body.classList.toggle('danger',P.hp>0&&P.hp*10<=P.max*3);
   setFace($('hFace'),faceKey(P));
-  rollNum($('hHp'),P.hp,v=>`${v}/${P.max}`);
+  const hpMax=P.max;rollNum($('hHp'),P.hp,v=>`${v}/${hpMax}`); // 数字が回るあいだに操作中の人が替わっても、自分の最大値のまま
   $('hHpBar').style.width=(P.hp/P.max*100)+'%';
   rollNum($('hGold'),P.gold);
   $('hFloor').textContent=RUN&&RUN.endless?`無間${Math.max(0,P.floor-FLOORS*2)}`:RUN&&RUN.ura?'根の国':`${P.floor}/${P.act>=2?FLOORS*2:FLOORS}`;

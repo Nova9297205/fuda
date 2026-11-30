@@ -44,13 +44,15 @@ function cardChoice(b,cards,skipLabel){
 }
 
 // 操作中の人が報酬を受け取る（協力プレイでは1人ずつ順に）
+function applyReward(o){
+  if(o.applied)return;
+  o.applied=1;
+  if(o.gold)P.gold+=o.gold;
+  if(o.relic)gainRelic(o.relic);
+  o.potOk=o.pot?!!gainPot(o.pot):false;
+}
 function openReward(o){
-  if(!o.applied){
-    o.applied=1;
-    if(o.gold)P.gold+=o.gold;
-    if(o.relic)gainRelic(o.relic);
-    o.potOk=o.pot?!!gainPot(o.pot):false;
-  }
+  applyReward(o);
   showReward(o);
   if(o.cards&&o.cards.length)coach('reward');
 }
@@ -110,6 +112,13 @@ function openShop(){
   show('shop');renderShop();$('shopBody').scrollTop=0;coach('shop');
 }
 const myShop=()=>SHOP.list[PL.indexOf(P)]||SHOP.list[0];
+// 通信の協力：茶屋は各自が出る。全員が出たら地図へ（出たあとも、戻って買い足せる）
+function leaveShop(){
+  if(!(NET.inRun&&coop())){toMap();return}
+  const i=PL.indexOf(P);SHOP.done=SHOP.done||PL.map(()=>false);SHOP.done[i]=!SHOP.done[i];
+  if(SHOP.done.every(Boolean)){toMap();return}
+  renderShop();
+}
 function buy(price,fn){if(P.gold<price){toast('金が足りない');return}P.gold-=price;SFX.play('coin');fn();renderShop()}
 function mark(el,it){if(it.sold)el.classList.add('sold');else if(P.gold<it.p)el.classList.add('poor')}
 function renderShop(){
@@ -149,7 +158,11 @@ function renderShop(){
   });
   if(remd())rv.classList.add('sold');else if(P.gold<rp)rv.classList.add('poor');
   b.appendChild(rv);
-  b.appendChild(btn('茶屋を出る','primary',toMap));
+  if(NET.inRun&&coop()&&SHOP.done&&SHOP.done[PL.indexOf(P)]){
+    const wait=PL.filter((pl,i)=>!SHOP.done[i]).map(plName).join('、');
+    b.appendChild(mkEl('p','who',`茶屋の外で待っている（まだ買い物中：${wait}）`));
+    b.appendChild(btn('戻って買い足す','',leaveShop));
+  }else b.appendChild(btn('茶屋を出る','primary',leaveShop));
   b.scrollTop=top;renderHUD();save('shop');
 }
 

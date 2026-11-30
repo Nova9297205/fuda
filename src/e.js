@@ -251,7 +251,7 @@ function renderDetail(){
   }else if(C.info&&C.info.hp>0){
     const e=C.info;
     el.innerHTML=`<div class="dhead"><b>${fName(e)}</b><span>体力${e.hp}/${e.max}${e.block?'・守り'+e.block:''}</span></div><div class="dsec"><span class="dk">次</span><b>「${e.hide?'？':e.move.n}」</b> ${moveDesc(e.move,e)}</div>${kzLine(e)}${stsDesc(e)}`;
-  }else el.innerHTML=busy?(C.turn&&CB.phase==='foe'?'妖怪の手番…':''):(coop()?`<b>${plName(P)}の番</b>（上の名前の札で交代）<br>`:'')+'札をタップで選ぶ・長押しで説明。妖怪をタップで次の行動。';
+  }else el.innerHTML=busy?(C.turn&&CB.phase==='foe'?'妖怪の手番…':''):(coop()?(NET.inRun?(C.done?'<b>番を終えた</b>。仲間が終えるのを待っている<br>':'<b>あなたの番</b>（仲間も同時に動いている）<br>'):`<b>${plName(P)}の番</b>（上の名前の札で交代）<br>`):'')+'札をタップで選ぶ・長押しで説明。妖怪をタップで次の行動。';
 }
 function tapCard(c){
   // 博徒：サイコロを選んでいれば、その札に割り振る
