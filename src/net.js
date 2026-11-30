@@ -2,37 +2,72 @@
    しくみ（ずれない協力の作り方）
    ・全員が同じゲームを、同じ乱数の種・同じ記録（META）で動かす。ゲームの乱数は種つきなので、同じ操作をすれば同じ展開になる
    ・送るのは「どこを押したか」だけ。押した人の端末から部屋の人（親）に送り、親が番号をふって全員に配る。全員が番号の順に、同じ場所を押す
-   ・押してよいのは、その場面の番の人だけ（戦い：いま動いている人、報酬や出来事：受け取る番の人、道：投票の番の人）。茶屋は各自が自分の店で買う
    ・押すのは、どの端末も「止まっている（演出が終わった）」ときだけ。押した時点の状態の番号も添え、古い画面で押したものは親が断る
    ・念のため、親が操作のたびに状態の指紋を配る。指紋が合わなければ、親の状態をまるごと受け取って合わせ直す
-   ・つなぎ方：PeerJS（無料の取り次ぎ）で端末どうしを直接つなぐ。サーバーは要らない
+   ・つなぎ方：誰でも使える公開の「取り次ぎ」（MQTT の中継）を通して、言付けを送り合う。端末どうしを直接つながないので、
+     学校などの Wi-Fi（端末どうしの直接の通信を止めている）でもつながりやすい。サーバーは要らない
+     取り次ぎは3つに同時につなぎ、同じ言付けをすべてに出す（どれか1つでも共通につながっていれば届く。重なりは言付けの印で捨てる）
+     いちばん目は、学校などでも通りやすい普通の口（443番）の取り次ぎ
+     （部屋ごとに「fudanet/v1/合言葉/…」の宛先を使う。親あては …/h、子あては …/g/端末の印）
    Claude 上の版（window.claude がある）では出さない（つなぐ先が使えないため）                                       */
-const NET={on:false,host:false,seat:-1,code:'',peer:null,conns:{},seats:[],seq:0,applied:0,q:[],hashes:{},canon:0,inRun:false,
-  qt:0,needCanon:false,lastOwner:null,localT:0,backup:null,pend:0,cid:'',lastHashSent:-1,waitSnap:false,viewSeat:0,viewDirty:false,lock:null,lastSeat:0};
-const NET_OK=!window.claude&&typeof RTCPeerConnection!=='undefined';
+const NET={on:false,host:false,seat:-1,code:'',mq:null,mqs:[],conns:{},cconn:{},seats:[],seq:0,applied:0,q:[],hashes:{},canon:0,inRun:false,
+  qt:0,needCanon:false,lastOwner:null,localT:0,backup:null,pend:0,cid:'',lastHashSent:-1,waitSnap:false,viewSeat:0,viewDirty:false,lock:null,lastSeat:0,hid:'',hostHid:''};
+const NET_OK=!window.claude&&typeof WebSocket!=='undefined';
 const NET_MAX=4;
 const NET_CODE_CH='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const netNick=()=>(store.get('nick','')||'').trim();
 const cleanNick=s=>String(s||'').replace(/[<>&"'`\\]/g,'').replace(/\s+/g,' ').trim().slice(0,8)||'旅人';
-NET.cid=store.get('cid','')||(()=>{const c=Math.random().toString(36).slice(2,10);store.set('cid',c);return c})();
+const rid=n=>Math.random().toString(36).slice(2,2+n);
+NET.cid=store.get('cid','')||(()=>{const c=rid(8);store.set('cid',c);return c})();
 
-/* --- PeerJS を読み込む（初めて使うときだけ） --- */
-let PEER_LOAD=null;
-function loadPeer(){
-  if(window.Peer)return Promise.resolve();
-  if(PEER_LOAD)return PEER_LOAD;
-  return PEER_LOAD=new Promise((ok,ng)=>{
-    const s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';s.async=true;
-    s.onload=()=>window.Peer?ok():ng(new Error('peer'));s.onerror=()=>{PEER_LOAD=null;ng(new Error('load'))};
+/* --- 取り次ぎ（MQTT）の部品を読み込む（初めて使うときだけ） --- */
+let MQ_LOAD=null;
+function loadMq(){
+  if(window.mqtt)return Promise.resolve();
+  if(MQ_LOAD)return MQ_LOAD;
+  return MQ_LOAD=new Promise((ok,ng)=>{
+    const s=document.createElement('script');s.src='https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js';s.async=true;
+    s.onload=()=>window.mqtt?ok():ng(new Error('mqtt'));s.onerror=()=>{MQ_LOAD=null;ng(new Error('load'))};
     document.head.appendChild(s);
   });
 }
-// 試験用：?peerhost=localhost&peerport=9000 で手元の取り次ぎにつなぐ
-function peerOpts(){
-  const u=new URLSearchParams(location.search),h=u.get('peerhost');
-  return h?{host:h,port:+(u.get('peerport')||9000),path:u.get('peerpath')||'/',secure:false,debug:0}:{debug:0};
+// 公開の取り次ぎ（試験では ?mqtt=ws://… で手元のものだけに）
+const NET_BROKERS=[
+  {url:'wss://public.cloud.shiftr.io',username:'public',password:'public'},  // 443番：学校などの Wi-Fi でも通りやすい
+  {url:'wss://broker.emqx.io:8084/mqtt'},
+  {url:'wss://broker.hivemq.com:8884/mqtt'},
+];
+const brokerList=()=>{const u=new URLSearchParams(location.search).get('mqtt');return u?u.split(',').map(url=>({url})):NET_BROKERS};
+const topicBase=code=>'fudanet/v1/'+code;
+// 取り次ぎにすべて同時につなぐ。onReady(client) はつながるたび（つなぎ直しも）に呼ぶ。ひとつでもつながれば進む
+async function mqOpen(onReady){
+  try{await loadMq()}catch(e){return null}
+  const list=brokerList(),all=[];NET.mqs=all;
+  return await new Promise(res=>{
+    let done=false;
+    const fin=v=>{if(!done){done=true;res(v)}};
+    list.forEach(b=>{
+      let c;try{c=window.mqtt.connect(b.url,{clientId:'fuda_'+NET.cid+'_'+rid(4),username:b.username,password:b.password,keepalive:20,reconnectPeriod:2000,connectTimeout:8000,clean:true})}catch(e){return}
+      all.push(c);c.on('error',()=>{});
+      c.on('connect',()=>{try{onReady&&onReady(c)}catch(e){}fin(all)});
+    });
+    setTimeout(()=>fin(all.some(c=>c.connected)?all:null),9000);
+  });
 }
-const peerId=code=>'fuda-v1-'+code;
+// 言付けの印：同じ言付けが複数の取り次ぎから届いても、1度だけ受け取る
+const NET_SEEN=new Set(),NET_SEENQ=[];
+function mqSeen(mid){if(!mid)return false;if(NET_SEEN.has(mid))return true;NET_SEEN.add(mid);NET_SEENQ.push(mid);if(NET_SEENQ.length>800)NET_SEEN.delete(NET_SEENQ.shift());return false}
+// 宛先ひとつ分の「つなぎ口」。wrap で包んで、つながっているすべての取り次ぎに出す
+function mqConn(topic,wrap){
+  return {open:true,topic,send(m){
+    if(!this.open)return;
+    const body=JSON.stringify({...(wrap?wrap(m):m),mid:rid(10)});
+    for(const c of NET.mqs)if(c.connected)try{c.publish(topic,body,{qos:1})}catch(e){}
+  },close(){this.open=false}};
+}
+const mqUp=()=>NET.mqs.some(c=>c.connected);
+function mqClose(){const l=NET.mqs;NET.mqs=[];NET.mq=null;for(const c of l)try{c.end(true)}catch(e){}}
+function mqParse(buf){let x;try{x=JSON.parse(buf.toString())}catch(e){return null}if(!x||typeof x!=='object'||mqSeen(x.mid))return null;return x}
 
 /* --- 送る --- */
 function netSend(conn,m){try{if(conn&&conn.open)conn.send(m)}catch(e){}}
@@ -42,45 +77,55 @@ function netToHost(m){netSend(NET.conns.host,m)}
 /* --- 部屋を作る（親） --- */
 async function netCreate(){
   netStatus('つないでいます…');
-  try{await loadPeer()}catch(e){netStatus('通信の部品を読み込めなかった。電波を確かめて、もう一度');return}
-  const tryOpen=n=>{
-    const code=Array.from({length:4},()=>NET_CODE_CH[Math.floor(Math.random()*NET_CODE_CH.length)]).join('');
-    const peer=new window.Peer(peerId(code),peerOpts());
-    peer.on('open',()=>{
-      NET.on=true;NET.host=true;NET.seat=0;NET.viewSeat=0;NET.code=code;NET.peer=peer;NET.seq=0;NET.applied=0;NET.q=[];
-      NET.seats=[{nick:cleanNick(netNick()),ch:store.get('netch','samurai'),cid:NET.cid,on:true}];
-      NET_STATUS='';lobbyRender();
-    });
-    peer.on('connection',c=>hostConn(c));
-    peer.on('error',e=>{
-      if(e&&e.type==='unavailable-id'&&n<4){peer.destroy();tryOpen(n+1);return}
-      if(!NET.on)netStatus('部屋を作れなかった（'+(e&&e.type||'通信')+'）。少し待ってもう一度');
-    });
-    peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}});
+  const code=Array.from({length:4},()=>NET_CODE_CH[Math.floor(Math.random()*NET_CODE_CH.length)]).join(''),base=topicBase(code);
+  const onMsg=(t,buf)=>{
+    if(t!==base+'/h')return;
+    const x=mqParse(buf);
+    if(!x||typeof x.from!=='string'||!x.m||typeof x.m!=='object')return;
+    let c=NET.cconn[x.from];
+    if(!c){c=mqConn(base+'/g/'+x.from,m=>({...m,hid:NET.hid}));NET.cconn[x.from]=c}
+    hostRecv(c,x.m,x.from);
   };
-  tryOpen(0);
+  NET.hid=rid(6);NET.cconn={};
+  const mq=await mqOpen(c=>{c.subscribe(base+'/h',{qos:1});if(!c.__fuda){c.__fuda=1;c.on('message',onMsg)}});
+  if(!mq){mqClose();netStatus('通信の取り次ぎにつながらなかった。電波を確かめて、もう一度');return}
+  NET.mq=mq;
+  NET.on=true;NET.host=true;NET.seat=0;NET.viewSeat=0;NET.code=code;NET.seq=0;NET.applied=0;NET.q=[];NET.conns={};
+  NET.seats=[{nick:cleanNick(netNick()),ch:store.get('netch','samurai'),cid:NET.cid,on:true}];
+  NET_STATUS='';lobbyRender();netBar();
 }
-function hostConn(c){
-  c.on('data',m=>hostRecv(c,m));
-  c.on('close',()=>seatLost(c));
-}
+// 言付けが途絶えた子は「いない」にする（電波が切れたり、アプリを切り替えたりしたとき）。言付けが届けば戻す
 function seatLost(c){
-  const s=NET.seats.findIndex(x=>x.conn===c);if(s<=0)return;
-  NET.seats[s].on=false;NET.seats[s].conn=null;delete NET.conns[s];try{c.close()}catch(e){}
-  toast(`${NET.seats[s].nick}との接続が切れた。${NET.inRun?'番が来たら代わりに操作できる':''}`);lobbySync();lobbyRender();netBar();
+  const s=NET.seats.findIndex(x=>x.conn===c);if(s<=0||!NET.seats[s].on)return;
+  NET.seats[s].on=false;
+  toast(`${NET.seats[s].nick}の応答がない。${NET.inRun?'戻るまで、その人の名前の札を押せば代わりに動かせる':''}`);lobbySync();lobbyRender();netBar();
 }
-// 生きているかの確かめ：親は2秒ごとに呼びかけ、8秒返事がない子は切れたとみなす（電波が急に切れると、切れた知らせが届かないため）
+// 生きているかの確かめ：親は2秒ごとに呼びかける。子は15秒、親は45秒返事がなければ「いない」とみなす
+// （スマホでほかのアプリを見ているあいだは、ゲームの画面が止まるため。戻れば続きに合わせ直す）
 setInterval(()=>{
   if(!NET.on)return;
   const now=Date.now();
   if(NET.host){
     netAll({t:'ping'});
-    NET.seats.forEach((x,i)=>{if(i>0&&x.conn&&x.on&&now-(x.last||now)>8000)seatLost(x.conn)});
-  }else if(NET.conns.host&&NET.lastHost&&now-NET.lastHost>12000)guestLost();
+    NET.seats.forEach((x,i)=>{if(i>0&&x.conn&&x.on&&now-(x.last||now)>15000)seatLost(x.conn)});
+  }else if(NET.lastHost){
+    const gap=now-NET.lastHost;
+    if(gap>45000)guestLost();
+    else if(gap>8000&&!NET.hostQuiet){NET.hostQuiet=1;toast('部屋の人の応答を待っている…（部屋の人の画面が開いているか確かめて）',4000)}
+    else if(gap<4000)NET.hostQuiet=0;
+  }
 },2000);
-function hostRecv(c,m){
+// 画面に戻ってきたら、止まっていたあいだの分を親から受け取り直す
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState!=='visible'||!NET.on)return;
+  if(!NET.host&&NET.inRun){NET.waitSnap=false;netToHost({t:'need'})}
+  if(NET.host)netAll({t:'ping'});
+});
+function hostRecv(c,m,from){
   if(!m||typeof m!=='object')return;
-  {const i=NET.seats.findIndex(x=>x.conn===c);if(i>0)NET.seats[i].last=Date.now()}
+  {const i=NET.seats.findIndex(x=>x.conn===c);if(i>0){const S=NET.seats[i];S.last=Date.now();
+    // 応答のなかった人から言付けが届いた：戻ってきた
+    if(!S.on&&m.t!=='hello'){S.on=true;toast(`${S.nick}が戻ってきた`);lobbySync();lobbyRender();netBar();if(NET.inRun){hostSnapTo(i,false);if(NET.viewSeat===i){NET.viewSeat=NET.seat;NET.viewDirty=true}}}}}
   if(m.t==='pong')return;
   if(m.t==='hello'){
     if(m.ver!==GAMEVER){netSend(c,{t:'no',why:'ゲームの版がちがう。どちらもページを開き直して'});return}
@@ -91,11 +136,11 @@ function hostRecv(c,m){
       if(NET.seats.length>=NET_MAX){netSend(c,{t:'no',why:'部屋がいっぱい（4人まで）'});return}
       s=NET.seats.length;NET.seats.push({nick:cleanNick(m.nick),ch:m.ch||'samurai',cid:m.cid,on:true});
     }
-    const S=NET.seats[s];S.on=true;S.conn=c;S.last=Date.now();S.nick=cleanNick(m.nick)||S.nick;NET.conns[s]=c;
+    const S=NET.seats[s],back=NET.inRun&&S.conn;S.on=true;S.conn=c;S.last=Date.now();S.nick=cleanNick(m.nick)||S.nick;NET.conns[s]=c;
     netSend(c,{t:'seat',seat:s,code:NET.code});
     if(NET.inRun){hostSnapTo(s,true)}
     lobbySync();lobbyRender();netBar();
-    if(NET.inRun){toast(`${S.nick}が戻ってきた`);if(NET.viewSeat===s){NET.viewSeat=NET.seat;NET.viewDirty=true}}
+    if(NET.inRun){toast(`${S.nick}が${back?'戻ってきた':'入った'}`);if(NET.viewSeat===s){NET.viewSeat=NET.seat;NET.viewDirty=true}}
     return;
   }
   const s=NET.seats.findIndex(x=>x.conn===c);if(s<0)return;
@@ -107,6 +152,7 @@ function hostRecv(c,m){
   }
   if(m.t==='need'){hostSnapTo(s,false);return}
   if(m.t==='chat'){hostChat(c,m);return}
+  if(m.t==='bye'){NET.seats[s].last=0;seatLost(c);return}
 }
 // 親：番号をふって全員に配り、自分も並べる
 function netIssue(seat,path){
@@ -120,28 +166,38 @@ async function netJoin(code){
   code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4);
   if(code.length!==4){netStatus('合言葉は4文字');return}
   netStatus('つないでいます…');
-  try{await loadPeer()}catch(e){netStatus('通信の部品を読み込めなかった。電波を確かめて、もう一度');return}
-  const peer=new window.Peer(peerOpts());
-  let opened=false;
-  peer.on('open',()=>{
-    const c=peer.connect(peerId(code),{reliable:true});
-    c.on('open',()=>{opened=true;NET.on=true;NET.host=false;NET.code=code;NET.peer=peer;NET.conns={host:c};NET.lastHost=Date.now();
-      netSend(c,{t:'hello',nick:cleanNick(netNick()),ch:store.get('netch','samurai'),cid:NET.cid,ver:GAMEVER})});
-    c.on('data',m=>guestRecv(m));
-    c.on('close',()=>guestLost());
-    setTimeout(()=>{if(!opened)netStatus('つながらなかった。合言葉を確かめて、もう一度')},12000);
-  });
-  peer.on('error',e=>{
-    if(e&&e.type==='peer-unavailable')netStatus('その合言葉の部屋が見つからない');
-    else if(!opened)netStatus('つながらなかった（'+(e&&e.type||'通信')+'）');
-  });
+  const base=topicBase(code),mine=base+'/g/'+NET.cid;
+  const onMsg=(t,buf)=>{
+    if(t!==mine)return;
+    const x=mqParse(buf);if(!x)return;
+    // 同じ合言葉の部屋がほかにもあったときは、最初に答えた部屋だけを相手にする
+    if(x.hid){if(!NET.hostHid)NET.hostHid=x.hid;else if(x.hid!==NET.hostHid)return}
+    guestRecv(x);
+  };
+  NET.code=code;NET.hostHid='';NET.seat=-1;
+  NET.conns={host:mqConn(base+'/h',m=>({from:NET.cid,m}))};
+  const mq=await mqOpen(c=>{c.subscribe(mine,{qos:1});if(!c.__fuda){c.__fuda=1;c.on('message',onMsg)}});
+  if(!mq){mqClose();NET.conns={};netStatus('通信の取り次ぎにつながらなかった。電波を確かめて、もう一度');return}
+  NET.mq=mq;
+  netStatus('部屋の人を探しています…');
+  // 部屋の人が答えるまで、2秒ごとに声をかける（30秒まで）
+  let tries=0;
+  const hello=()=>{
+    if(NET.mq!==mq)return;
+    if(NET.seat>=0)return;
+    if(++tries>15){netStatus('部屋が見つからなかった。合言葉と、部屋の人がゲームの画面を開いたままかを確かめて、もう一度');mqClose();NET.conns={};return}
+    netToHost({t:'hello',nick:cleanNick(netNick()),ch:store.get('netch','samurai'),cid:NET.cid,ver:GAMEVER});
+    setTimeout(hello,2000);
+  };
+  hello();
 }
 function guestRecv(m){
   if(!m||typeof m!=='object')return;
   NET.lastHost=Date.now();
-  if(m.t==='ping'){netToHost({t:'pong'});return}
+  if(m.t==='ping'){if(NET.on)netToHost({t:'pong'});return}
   if(m.t==='no'){netStatus(m.why);netLeave(true);return}
-  if(m.t==='seat'){NET.seat=m.seat;NET.viewSeat=m.seat;NET_STATUS='';lobbyRender();return}
+  if(m.t==='seat'){NET.on=true;NET.host=false;NET.seat=m.seat;NET.viewSeat=m.seat;NET_STATUS='';lobbyRender();netBar();return}
+  if(!NET.on)return;
   if(m.t==='lobby'){NET.seats=m.seats;if(!NET.inRun)lobbyRender();netBar();return}
   if(m.t==='start'){lobbyClose();netBegin(m);return}
   if(m.t==='do'){if(m.seq>NET.applied&&!NET.q.some(x=>x.seq===m.seq))NET.q.push(m);NET.q.sort((a,b)=>a.seq-b.seq);return}
@@ -152,10 +208,10 @@ function guestRecv(m){
 }
 function guestLost(){
   if(!NET.on||NET.host)return;
-  try{NET.conns.host&&NET.conns.host.close()}catch(e){}try{NET.peer&&NET.peer.destroy()}catch(e){}
+  mqClose();
   const inRun=NET.inRun;
-  netEnd();NET.on=false;NET.conns={};
-  if(inRun)openPanel({title:'接続が切れた',html:'<p>部屋の人との接続が切れた。この端末では、ここから1台での協力として続きを遊べる。</p><p class="tipmeta">また一緒に遊ぶときは、部屋の人に新しく部屋を作ってもらい、入り直す。</p>'});
+  netEnd();NET.on=false;NET.conns={};NET.seat=-1;
+  if(inRun)openPanel({title:'接続が切れた',html:'<p>部屋の人から長いあいだ応答がない。この端末では、ここから1台での協力として続きを遊べる。</p><p class="tipmeta">また一緒に遊ぶときは、同じ合言葉でもう一度入れば、部屋の人の旅に戻れる。</p>'});
   else{lobbyRender();netStatus('部屋の人との接続が切れた')}
   netBar();
 }
@@ -429,7 +485,7 @@ function netBar(){
     if(NET.viewSeat!==NET.seat)turn=`<b>${seatName(NET.viewSeat)}</b>の代わり ・ `+turn;
     if(k!==NET.lastOwner){if(NET.lastOwner!=null&&(k==='me'||o===NET.seat)&&vis('s-combat'))toast('あなたの番');NET.lastOwner=k}
   }
-  b.innerHTML=`<i class="${NET.host||NET.conns.host?'ok':''}"></i>通信 ${n}人${turn?' ・ '+turn:''}<em class="nbsay" aria-hidden="true">合図</em>`;
+  b.innerHTML=`<i class="${mqUp()?'ok':''}"></i>通信 ${n}人${turn?' ・ '+turn:''}<em class="nbsay" aria-hidden="true">合図</em>`;
   b.setAttribute('role','button');b.setAttribute('aria-label','仲間への合図を開く');
   b.classList.toggle('hudon',!$('hud').hidden);b.hidden=false;
 }
@@ -496,9 +552,9 @@ document.addEventListener('click',e=>{
 });
 function netLeave(quiet){
   if(NET.inRun)netEnd();
-  try{for(const k in NET.conns)NET.conns[k].close()}catch(e){}
-  try{if(NET.peer)NET.peer.destroy()}catch(e){}
-  Object.assign(NET,{on:false,host:false,seat:-1,code:'',peer:null,conns:{},seats:[],q:[],inRun:false});
+  if(NET.on&&!NET.host)netToHost({t:'bye'});
+  const l=NET.mqs;NET.mqs=[];NET.mq=null;setTimeout(()=>{for(const c of l)try{c.end(true)}catch(e){}},300);
+  Object.assign(NET,{on:false,host:false,seat:-1,code:'',conns:{},cconn:{},seats:[],q:[],inRun:false,hostHid:''});
   if(!quiet)netStatus('');
   lobbyRender();netBar();
 }
@@ -510,7 +566,7 @@ if(NET_OK){
   if(new URLSearchParams(location.search).get('room'))setTimeout(lobbyOpen,600);
 }
 // 試験用（手元の取り次ぎにつないだときだけ）
-if(/peerhost=/.test(location.search))window.__NET={NET,netOwner,netHash,netJSON,netIdle,seatName,vis,netWhyNot};
+if(/[?&]mqtt=/.test(location.search))window.__NET={NET,netOwner,netHash,netJSON,netIdle,seatName,vis,netWhyNot};
 
 /* ---------- 仲間との合図（言葉と印） ----------
    ・上の「通信」の札を押すと、合図の板が開く：よく使う言葉・好きな言葉（20字まで）・印をつける

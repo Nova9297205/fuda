@@ -1,4 +1,4 @@
-// 通信の協力の確認：手元に取り次ぎ（PeerServer）を立て、2台で部屋を作って入り、出立から何十手か進めて、
+// 通信の協力の確認：手元に取り次ぎ（MQTT）を立て、2台で部屋を作って入り、出立から何十手か進めて、
 // 2台の状態の指紋がずっとそろっているかを見る。  npm run test:net（先に python3 tools/build.py）
 import { chromium } from 'playwright';
 import http from 'node:http';
@@ -6,21 +6,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { ExpressPeerServer } = require('peer');
-const express = require('express');
+const aedesMod = require('aedes');
+const { WebSocketServer, createWebSocketStream } = require('ws');
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const PAGE = fs.readFileSync(path.join(ROOT, 'dist', 'index.html'));
-const PEERJS = fs.readFileSync(require.resolve('peerjs/dist/peerjs.min.js'));
+// mqtt の配布物（ブラウザ用の1ファイル）。package の出入口の決まりで直接は指せないので、本体の場所からたどる
+const mqRoot = (() => { let d = path.dirname(require.resolve('mqtt')); while (!fs.existsSync(path.join(d, 'package.json'))) d = path.dirname(d); return d; })();
+const MQJS = fs.readFileSync(path.join(mqRoot, 'dist', 'mqtt.min.js'));
 const STEPS = +(process.env.STEPS || 70);
 
-const app = express(), psrv = http.createServer(app);
-app.use('/', ExpressPeerServer(psrv, { path: '/' }));
+// 手元の取り次ぎ（MQTT over WebSocket）
+const aedes = aedesMod.Aedes ? await aedesMod.Aedes.createBroker() : aedesMod();
+const psrv = http.createServer();
+new WebSocketServer({ server: psrv }).on('connection', ws => aedes.handle(createWebSocketStream(ws)));
 await new Promise(r => psrv.listen(0, '127.0.0.1', r));
 const PP = psrv.address().port;
 const web = http.createServer((q, s) => { s.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); s.end(PAGE); });
 await new Promise(r => web.listen(0, '127.0.0.1', r));
-const URL0 = `http://127.0.0.1:${web.address().port}/`, Q = `peerhost=127.0.0.1&peerport=${PP}`;
+const URL0 = `http://127.0.0.1:${web.address().port}/`, Q = `mqtt=ws://127.0.0.1:${PP}`;
 
 const b = await chromium.launch();
 const errs = [], cl = [];
@@ -33,7 +37,7 @@ for (let i = 0; i < 2; i++) {
       localStorage.setItem('fuda-nick', JSON.stringify(['あお', 'みどり'][i]));
     } catch (e) {}
   }, i);
-  await ctx.route('https://unpkg.com/**', r => r.fulfill({ body: PEERJS, contentType: 'text/javascript' }));
+  await ctx.route('https://unpkg.com/**', r => r.fulfill({ body: MQJS, contentType: 'text/javascript' }));
   const p = await ctx.newPage();
   p.on('pageerror', e => errs.push(`${i}: ${e.message}`));
   p.on('console', m => { if (/resync/.test(m.text())) errs.push(`${i}: ${m.text()}`); });
@@ -111,7 +115,7 @@ try {
   check('2台の状態がずっとそろう', !diff && fin[0].hash === fin[1].hash, diff ? diff + ' 回ずれた' : '');
   check('エラーなし', !errs.length, errs.slice(0, 3).join(' / '));
 } finally {
-  await b.close(); web.close(); psrv.close();
+  await b.close(); web.close(); psrv.close(); try { aedes.close(); } catch (e) {}
 }
 console.log(ok ? '\nすべて ok' : '\n問題あり');
 process.exit(ok ? 0 : 1);

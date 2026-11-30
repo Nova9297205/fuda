@@ -8,7 +8,7 @@
 - `python3 tools/build.py --claude`：Claude のアーティファクト用（`dist/fuda_claude.html`。doctype や head の外枠なし）
 - `python3 tools/build.py --regen`：先に絵（`art/mkart.py`：numpy・scipy・Pillow）と筆の字（`fonts/mkfont.py`：fonttools・brotli）を作り直す
 - `npm test`：スマホの大きさ（390×844）で開き、地図から最初の戦いまで進めてエラーがないか見る
-- `npm run test:net`：手元に取り次ぎ（PeerServer）を立てて2台をつなぎ、何十手か進めて、2台の状態の指紋がそろい続けるかを見る
+- `npm run test:net`：手元に取り次ぎ（MQTT）を立てて2台をつなぎ、何十手か進めて、2台の状態の指紋がそろい続けるかを見る
 - 送る前に、必ず組み立てて `npm test` を通す。`main` に送ると GitHub Actions が同じことをして公開する
 
 ## しくみの決まりごと
