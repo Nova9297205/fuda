@@ -38,5 +38,6 @@ u.js
 coach.js
 q.js
 sync.js
+tap.js
 net.js
 h.js

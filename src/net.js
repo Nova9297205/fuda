@@ -303,15 +303,10 @@ function netShared(el){
   return !!el.closest(NET_REP);
 }
 // 番の人（-1 は誰でも）
-// 戦い・茶屋・同時に選ぶ場面は各自が自分の分を（-1）。投票は投票の番の人。そのほかは部屋の人
+// 通信の協力では、どの場面も誰でも押せる（-1）。戦い・茶屋・同時に選ぶ場面は自分の分を、投票は自分の票を（順番なし）
 function netOwner(el){
-  if(el&&el.closest('#ovl'))return -1;
-  if(vis('s-combat')&&CB)return -1;
-  if(vis('s-shop'))return -1;
-  if(RUN&&RUN.vote&&(vis('s-map')||vis('s-event'))&&!(RUN.seq&&RUN.seq.par)){const v=voter();return v>=0?v:-1}
-  if(vis('s-map'))return 0;
-  if(RUN&&RUN.seq)return RUN.seq.par?-1:RUN.seq.i;
-  return 0;
+  if(RUN&&RUN.seq&&!RUN.seq.par&&!vis('s-combat')&&!vis('s-shop'))return RUN.seq.i; // 1台に戻った旅の名残り（ふつうは起きない）
+  return -1;
 }
 // 自分（または代わりに動かす人）の分がまだ動けるか。だめなら理由
 function netWhyNot(seat,el){
@@ -382,9 +377,9 @@ function netApply(a){
   const el=netFind(a.path);
   if(!el){NET.viewSeat=mine;netResync();return}
   const sh=$('sheet').hidden,ov=$('ovl').hidden;
-  NET.applying=true;
+  NET.applying=true;NET.actSeat=seat;
   try{el.click()}catch(err){console.error(err)}
-  NET.applying=false;
+  NET.applying=false;NET.actSeat=null;
   NET.viewSeat=mine;
   if(sh&&!$('sheet').hidden){$('sheet').dataset.net='1';netLockSheet(seat)}
   if(ov&&!$('ovl').hidden)$('ovl').dataset.net='1';
@@ -447,8 +442,8 @@ setInterval(()=>{
   if(NET.viewDirty)netShowView();
   netBar();
   if(Date.now()-NET.qt<700)return;
-  if(NET.host){if(NET.lastHashSent!==NET.applied){NET.lastHashSent=NET.applied;netAll({t:'hash',seq:NET.applied,h:netHash()})}}
-  else if(NET.hashes[NET.applied]){const h=NET.hashes[NET.applied];NET.hashes={};if(h!==netHash()){console.warn('net: resync at',NET.applied);netResync()}}
+  if(NET.host){if(NET.lastHashSent!==NET.applied){NET.lastHashSent=NET.applied;if(window.__NET){(window.__NETH=window.__NETH||{})[NET.applied]=netJSON()}netAll({t:'hash',seq:NET.applied,h:netHash()})}}
+  else if(NET.hashes[NET.applied]){const h=NET.hashes[NET.applied];NET.hashes={};if(h!==netHash()){if(window.__NET)window.__NETBAD={seq:NET.applied,json:netJSON()};console.warn('net: resync at',NET.applied);netResync()}}
 },60);
 
 /* --- 自分の画面には、自分（NET.viewSeat）の分を映す ---

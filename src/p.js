@@ -81,7 +81,14 @@ function voteTally(){
   return {cnt,top:Object.keys(cnt).filter(k=>cnt[k]===max)};
 }
 // 1票入れる。そろって一致していれば決まり（{win,tie}）、そろって割れていれば決める前の確かめ（{wait:1}）、まだそろっていなければ null
+// 通信の協力では、順番なしで各自が自分の票を入れる（入れ直せる）。NET.actSeat はいま押した人
+const netVote=()=>NET.inRun&&coop()&&NET.actSeat!=null;
 function castVote(opt){
+  if(netVote()){
+    RUN.vote.votes[NET.actSeat]=String(opt);
+    if(voter()>=0)return null;
+    return Object.keys(voteTally().cnt).length>1?{wait:1}:finishVote();
+  }
   if(voter()<0)return {wait:1};
   RUN.vote.votes[voter()]=String(opt);
   if(voter()>=0)return null;
@@ -93,6 +100,7 @@ function finishVote(){
 }
 // 直前の票を取り消す（票は壱から順に入るので、いちばん後ろの人の票）
 function undoVote(){
+  if(netVote()){if(RUN.vote&&NET.actSeat in RUN.vote.votes){delete RUN.vote.votes[NET.actSeat];return true}return false}
   const ks=RUN.vote?Object.keys(RUN.vote.votes).map(Number):[];if(!ks.length)return false;
   delete RUN.vote.votes[Math.max(...ks)];return true;
 }
@@ -111,13 +119,13 @@ function voteList(b,key,items,onDecide,onSave){
   const wrap=mkEl('div','vlist'),ctl=mkEl('div','vctl');b.appendChild(wrap);b.appendChild(ctl);
   const decide=r=>{wrap.remove();ctl.remove();if(coop())toast(`投票で決まった${r.tie?'（同票のため抽選）':''}`);onDecide(+r.win)};
   const draw=()=>{
-    const v=voter(),ready=coop()&&v<0;
-    wrap.innerHTML=coop()?(ready?`<p class="who">${voteSplitText()}</p>`:`<p class="who">${faceHTML(PL[v].ch)}${plName(PL[v])}の投票</p>`):'';
+    const v=voter(),ready=coop()&&v<0,net=NET.inRun&&coop();
+    wrap.innerHTML=coop()?(ready?`<p class="who">${voteSplitText()}${net?'（選び直すなら、ほかの選択肢をタップ）':''}</p>`:net?`<p class="who">みんなで投票（まだ：${PL.filter((pl,i)=>!(i in RUN.vote.votes)).map(plName).join('、')}）</p>`:`<p class="who">${faceHTML(PL[v].ch)}${plName(PL[v])}の投票</p>`):'';
     items.forEach((it,idx)=>{
       const ob=mkEl('button',it.cls,it.html+(coop()?`<span class="vchips">${voteChips(idx)}</span>`:''));
       if(ready)ob.classList.add('vwait');
       ob.onclick=()=>{
-        if(voter()<0){toast('票はそろっている。選び直すなら「ひとつ戻す」');return}
+        if(voter()<0&&!netVote()){toast('票はそろっている。選び直すなら「ひとつ戻す」');return}
         const r=castVote(idx);
         if(r&&!r.wait)decide(r);
         else{draw();if(onSave)onSave()}
@@ -127,6 +135,7 @@ function voteList(b,key,items,onDecide,onSave){
     ctl.innerHTML='';
     if(!coop()||!voteCount())return;
     if(ready)ctl.appendChild(btn('これで決める','primary',()=>decide(finishVote())));
+    if(net){ctl.appendChild(btn('自分の票を取り消す','',()=>{undoVote();draw();if(onSave)onSave()}));return}
     const last=PL[Math.max(...Object.keys(RUN.vote.votes).map(Number))];
     ctl.appendChild(btn(`ひとつ戻す（${plName(last)}が選び直す）`,'',()=>{undoVote();draw();if(onSave)onSave()}));
   };

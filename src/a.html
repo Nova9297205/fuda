@@ -1166,6 +1166,12 @@ html.zoomed #app{zoom:var(--z,1)}
 @keyframes npulse{50%{outline-offset:8px}}
 .netptag{position:absolute;left:50%;top:-4px;transform:translate(-50%,-100%);z-index:5;padding:2px 7px;border-radius:99px;color:#fff;font-size:10.5px;font-weight:800;white-space:nowrap;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 body.netpinging #foes .foe,body.netpinging #mapNodes .node.reach,body.netpinging .opt,body.netpinging .cell{outline:2px dashed rgba(246,215,122,.9);outline-offset:2px}
+
+/* 決める前の確かめ：1回目のタップで選んだ印 */
+.armed{position:relative;outline:3px solid #f6d77a!important;outline-offset:2px;box-shadow:0 0 0 6px rgba(246,215,122,.28)!important}
+.armtag{position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);z-index:6;padding:3px 9px;border-radius:99px;background:#2a2018;color:#f6d77a;font-size:11px;font-weight:800;white-space:nowrap;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.35);animation:nbin .2s both}
+#mapNodes .node.armed{position:absolute}
+.opt.armed .armtag,.svc.armed .armtag,.btn.armed .armtag,.rrow .armed .armtag{bottom:auto;top:6px;left:auto;right:8px;transform:none}
 /* ---------- 通信で協力（GitHub 版） ---------- */
 #s-title .tbtns .netgo{display:flex;flex-direction:column;align-items:center;gap:0;min-width:180px;padding:7px 18px;background:rgba(250,243,228,.86);border:1.5px solid #4a3b2b;color:#2a2018;border-radius:10px;font-family:var(--brush,"Yuji Syuku"),serif;font-size:16px;letter-spacing:.12em}
 #s-title .tbtns .netgo small{font-family:"Zen Maru Gothic",sans-serif;font-size:11px;letter-spacing:.04em;color:#7a6a55}

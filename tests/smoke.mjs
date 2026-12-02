@@ -48,7 +48,12 @@ try {
   check('出立して地図へ', (await scr()) === 'map', await scr());
   // 手ほどきの板が出ていたら閉じる
   for (let i = 0; i < 3; i++) if (!(await p.evaluate(() => document.getElementById('ovl').hidden))) { await p.click('#ovX'); await p.waitForTimeout(300); }
+  // 決める前の確かめ：1回目のタップでは進まず、印がつく。同じマスをもう一度で進む
   await p.click('#mapNodes .node.reach');
+  await p.waitForTimeout(600);
+  const armed = await p.evaluate(() => ({ scr: !document.getElementById('s-map').hidden, armed: !!document.querySelector('#mapNodes .node.armed') }));
+  check('1回目のタップでは進まない（印がつく）', armed.scr && armed.armed);
+  await p.click('#mapNodes .node.armed');
   await p.waitForTimeout(3500);
   for (let i = 0; i < 3; i++) if (!(await p.evaluate(() => document.getElementById('ovl').hidden))) { await p.click('#ovX'); await p.waitForTimeout(300); }
   check('最初のマス（戦い）に入る', (await scr()) === 'combat', await scr());

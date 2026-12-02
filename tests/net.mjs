@@ -33,7 +33,7 @@ for (let i = 0; i < 2; i++) {
   await ctx.addInitScript(i => {
     try {
       localStorage.setItem('fuda-spd', '3');
-      localStorage.setItem('fuda-opt', JSON.stringify({ snd: 0, bgm: 0, coach: 0 }));
+      localStorage.setItem('fuda-opt', JSON.stringify({ snd: 0, bgm: 0, coach: 0, tap2: 0 }));
       localStorage.setItem('fuda-nick', JSON.stringify(['あお', 'みどり'][i]));
     } catch (e) {}
   }, i);

@@ -174,9 +174,10 @@ function renderMap(){
 // 協力プレイの道の投票：いまの番の人と、直前の票を取り消す・票が割れたら決めるボタン
 function renderVoteBar(){
   const vb=$('voteBar'),vk=RUN.vote&&RUN.vote.key==='map',v=vk?voter():0,n=vk?voteCount():0;
-  vb.innerHTML=(v<0?`<span>${voteSplitText()}</span>`:`<span>進む道を投票：${plName(PL[v])}</span>`)
+  const net=NET.inRun;
+  vb.innerHTML=(v<0?`<span>${voteSplitText()}</span>`:net?`<span>進む道をみんなで投票（まだ：${PL.filter((pl,i)=>!(vk&&i in RUN.vote.votes)).map(plName).join('、')}）</span>`:`<span>進む道を投票：${plName(PL[v])}</span>`)
     +(v<0?'<button class="vbtn go" data-a="go">これで決める</button>':'')
-    +(n?`<button class="vbtn" data-a="undo">ひとつ戻す</button>`:'');
+    +(n?`<button class="vbtn" data-a="undo">${net?'自分の票を取り消す':'ひとつ戻す'}</button>`:'');
   vb.onclick=e=>{
     const a=e.target.closest('[data-a]');if(!a||busy)return;
     if(a.dataset.a==='undo'){undoVote();renderMap();save('map');return}
@@ -232,7 +233,7 @@ function mapPick(k){
   if(busy)return;
   if(coop()){
     if(!RUN.vote||RUN.vote.key!=='map')RUN.vote={key:'map',votes:{}};
-    if(voter()<0){toast('票はそろっている。「これで決める」か「ひとつ戻す」');return}
+    if(voter()<0&&!netVote()){toast('票はそろっている。「これで決める」か「ひとつ戻す」');return}
     const r=castVote(k);
     if(!r||r.wait){renderMap();save('map');return}
     k=mapDecided(r);
