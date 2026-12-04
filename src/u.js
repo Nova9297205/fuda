@@ -338,21 +338,21 @@ $('mapOv').addEventListener('click',e=>{if(e.target.id==='mapOv')closeMapView()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('mapOv').hidden)closeMapView()});
 
 /* ---------- 中断して表題へ ----------
-   旅は場面ごと・一手ごとに自動で残っている。表題の「続きから」で、この場面から再開できる。
+   旅は場面ごと・一手ごとに自動で残っている。表題の「つづける」で、この場面から再開できる。
    札が飛んでいる間や妖怪の番は、動きが終わってから中断する */
 function suspendRun(){
   closePanel();closeSheet();closeMapView();
   const go=()=>{
-    if(!loadSave())return;// 旅が終わった（倒れた・踏破した）ときは、そのまま結末の画面へ
+    if(!loadSave(runKey()))return;// 旅が終わった（倒れた・踏破した）ときは、そのまま結末の画面へ
     if(CB&&C&&!C.done&&!$('s-combat').hidden)save('combat');
     else if(!$('s-map').hidden)save('map');
-    title();toast('旅を中断した。表題の「続きから」で、この場面から再開できる');
+    title();toast('旅を中断した。表題の「つづける」で、この場面から再開できる');
   };
   // 戦闘では、自分の手番で動きが止まっているときだけ（妖怪の番の途中なら、次の手番が来てから）
   const idle=()=>{if(busy)return false;if(CB&&!$('s-combat').hidden)return !!(C&&!C.done&&CB.phase==='me');return true};
   if(idle()){go();return}
   toast('動きが終わったら中断する');
-  const t0=Date.now(),iv=setInterval(()=>{if(!idle()&&Date.now()-t0<30000&&loadSave())return;clearInterval(iv);if(idle())go()},120);
+  const t0=Date.now(),iv=setInterval(()=>{if(!idle()&&Date.now()-t0<30000&&loadSave(runKey()))return;clearInterval(iv);if(idle())go()},120);
 }
 
 /* ---------- ターン終了の確認 ---------- */
@@ -368,19 +368,21 @@ function tapEnd(){
 }
 
 /* ---------- 設定 ---------- */
-function applyOpt(){document.body.classList.toggle('calm',!!OPT.fx);document.body.classList.toggle('big',!!OPT.big);document.body.classList.toggle('cvd',!!OPT.cvd)}
+function applyOpt(){document.body.classList.toggle('calm',!!OPT.fx);document.body.classList.toggle('onehand',!!OPT.onehand);document.body.classList.toggle('big',!!OPT.big);document.body.classList.toggle('cvd',!!OPT.cvd)}
 function openOpt(){
   const seg=(key,opts)=>`<div class="seg">${opts.map(([v,l])=>`<button data-o="${key}" data-v="${v}" class="${(key==='spd'?SPD:OPT[key])===v?'on':''}" aria-pressed="${(key==='spd'?SPD:OPT[key])===v}">${l}</button>`).join('')}</div>`;
   const row=(t,s,d)=>`<div class="orow"><div><strong>${t}</strong>${d?`<span>${d}</span>`:''}</div>${s}</div>`;
   // 旅の途中なら、いちばん上に「地図を見る」「中断して表題へ」
-  const inRun=!!(RUN&&P&&loadSave()&&['map','combat','reward','event','shop','rest'].some(s=>!$('s-'+s).hidden));
+  const inRun=!!(RUN&&P&&loadSave(runKey())&&['map','combat','reward','event','shop','rest'].some(s=>!$('s-'+s).hidden));
   openPanel({title:'設定',cls:'optp',html:
-    (inRun?`<div class="orun"><button class="btn" id="oMap">地図を見る</button><button class="btn osus" id="oSus">中断して表題へ</button><p>旅はいつも自動で残っている。表題の「続きから」で、この場面から再開できる</p></div>`:'')+
+    (inRun?`<div class="orun"><button class="btn" id="oMap">地図を見る</button>${NET.inRun?'':'<button class="btn osus" id="oSus">中断して表題へ</button>'}<p>${NET.inRun?'みんなの旅は、表題の「みんなで遊ぶ」から「つづける」で、同じ人たちと続けられる':'旅はいつも自動で残っている。表題の「つづける」で、この場面から再開できる'}</p></div>`:'')+
     row('曲',seg('bgm',[[0,'なし'],[1,'小'],[2,'中'],[3,'大']]),'場面ごとの曲（琴・笛・太鼓）の大きさ')+
     row('効果音',seg('snd',[[0,'なし'],[1,'小'],[2,'中'],[3,'大']]),'札や攻撃の音の大きさ')+
+    row('振動',seg('buzz',[[1,'する'],[0,'しない']]),'当たった・勝った・負けたときに震える（対応している端末のみ）')+
     row('演出の速さ',seg('spd',[[1,'×1'],[2,'×2'],[3,'×3']]),'戦闘の動きや文字の流れる速さ')+
     row('揺れと光',seg('fx',[[0,'ふつう'],[1,'控えめ']]),'画面の揺れ・赤い点滅・脈打つ光を抑える')+
     row('文字の大きさ',seg('big',[[0,'ふつう'],[1,'大きめ']]),'説明やボタンの文字を大きくする')+
+    row('片手で遊ぶ',seg('onehand',[[0,'ふつう'],[1,'片手']]),'下の操作（ターン終了・山・捨て札）を、右の親指で押しやすい位置に寄せる')+
     row('色の見分け',seg('cvd',[[0,'ふつう'],[1,'見分けやすく']]),'赤と緑で分けている色を、青と橙に変える（状態・札の気・増減の数字）')+
     row('ターン終了の確認',seg('confirm',[[1,'する'],[0,'しない']]),'使える札が残っているときは、もう一度押して終える')+
     row('決める前の確かめ',seg('tap2',[[1,'する'],[0,'しない']]),'道・選択肢・札の受け取り・買い物は、同じものを2回タップして決める（誤タップ防止）')+

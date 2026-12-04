@@ -1,16 +1,20 @@
 
 /* ---------- 中断と再開 ---------- */
 const SAVE_V=2;
+// 保存の鍵：1人用は 'run'、みんなで遊ぶ旅は 'mrun'（別々に持つ）
+function runKey(){return NET.inRun?'mrun':'run'}
 function save(scr,extra){
   if(!P||!RUN)return;
   const pl=PL.map(p=>({...p,pc:p.pc?{...p.pc,shown:undefined,sel:null,pot:null}:null}));
-  store.set('run',{v:SAVE_V,RUN,PL:pl,CB:CB?{...CB,els:undefined}:null,active:PL.indexOf(P),MAP,SHOP,ASC,lastEnc,uidN,rng:rngS,scr,extra:extra||{}});
+  // みんなで遊ぶ旅は、いまの席の人（端末の印）を添えて、同じ人だけが再開できるようにする
+  const seats=NET.inRun?NET.seats.map(x=>({cid:x.cid,nick:x.nick,ch:x.ch})):null;
+  store.set(runKey(),{v:SAVE_V,RUN,PL:pl,CB:CB?{...CB,els:undefined}:null,active:PL.indexOf(P),MAP,SHOP,ASC,lastEnc,uidN,rng:rngS,scr,extra:extra||{},seats});
   saveMeta();
 }
-function clearSave(){try{localStorage.removeItem('fuda-run')}catch(e){}}
+function clearSave(k){try{localStorage.removeItem('fuda-'+(k||runKey()))}catch(e){}}
 // 1人用だった頃の保存（v1）は一行1人の形に移す
-function loadSave(){
-  let s=store.get('run',null);
+function loadSave(k='run'){
+  let s=store.get(k,null);
   if(s&&s.v===1&&s.P&&s.MAP){
     const RUN0={seq:null,vote:null,chest:null},pl={...s.P};
     SHARED.forEach(k=>{RUN0[k]=s.P[k];delete pl[k]});
@@ -20,8 +24,8 @@ function loadSave(){
   }
   return s&&s.v===2&&s.RUN&&s.PL&&s.MAP?s:null;
 }
-function resume(){
-  const s=loadSave();if(!s){title();return}
+function resume(k='run'){
+  const s=loadSave(k);if(!s){title();return}
   RUN=s.RUN;PL=s.PL.map(linkPl);CB=s.CB;if(CB)CB.els={};
   PL.forEach(pl=>{if(pl.pc){linkPc(pl.pc);pl.pc.shown=new Set(pl.pc.hand.map(c=>c.uid))}});
   ({MAP,SHOP,ASC,lastEnc,uidN}=s);if(s.rng!=null)rngS=s.rng;

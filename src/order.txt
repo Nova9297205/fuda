@@ -23,6 +23,7 @@ gauge.js
 kugutsu.js
 biwa.js
 bakuto.js
+mp.js
 heroes.js
 sty.js
 ev2.js

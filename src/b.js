@@ -18,7 +18,7 @@ const store={
 };
 // 設定：fx 1=揺れと光を控えめ / big 1=文字を大きく / confirm 1=ターン終了の確認
 // snd：音の大きさ 0なし〜3大
-const OPT=Object.assign({fx:0,big:0,cvd:0,confirm:1,snd:2},store.get('opt',{}));
+const OPT=Object.assign({fx:0,big:0,cvd:0,confirm:1,snd:2,buzz:1,onehand:0},store.get('opt',{}));
 if(OPT.bgm==null)OPT.bgm=OPT.snd===0?0:2;
 if(OPT.coach==null)OPT.coach=1;
 

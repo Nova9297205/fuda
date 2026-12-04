@@ -51,8 +51,16 @@ const SFX=(()=>{
     boss(c,t){osc(c,'sine',62,40,t,.01,1.4,.65);[210,317,468,631].forEach((f,i)=>osc(c,'sine',f,f*.99,t+.05,.01,1.6-i*.2,.07));nz(c,t,.005,.5,.18,'lowpass',400,120,.7)}
   };
   // 同じ音が一度に重なりすぎないよう、短い間隔は1回にまとめる
+  // 振動：音量が0でも、大事な場面では震える（設定の「振動」で切れる。対応していない端末では何もしない）
+  const BUZZ={hit:[14],crit:[30,20,30],hurt:[40],kill:[30,30,60],win:[40,40,40,80],lose:[120,60,160],boss:[80,40,120],bake:[20,30,60]};
+  let bzT=0;
+  function buzz(name){
+    const p=BUZZ[name];if(!p||OPT.buzz===0||document.hidden)return;
+    const n=performance.now();if(n-bzT<120)return;bzT=n;
+    try{if(navigator.vibrate)navigator.vibrate(p)}catch(e){}
+  }
   function play(name,...a){
-    if(DRY||!S[name])return;const c=ctx();if(!c)return;
+    if(DRY||!S[name])return;buzz(name);const c=ctx();if(!c)return;
     const n=performance.now();if(last[name]&&n-last[name]<(name==='hit'||name==='crit'?45:35))return;last[name]=n;
     try{S[name](c,c.currentTime+.005,...a)}catch(e){}
   }

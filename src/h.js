@@ -63,7 +63,7 @@ function title(){
   const sv=loadSave();
   $('cont').hidden=!sv;
   // 続きからは朱の判（下に旅の様子）、はじめからは小さな紙の札
-  if(sv){const f=sv.RUN.floor;$('cont').innerHTML=`<span class="lbl">続きから</span><small>${f?f+'階':'出立前'}・${sv.PL.length>1?sv.PL.length+'人の一行':'体力'+sv.PL[0].hp}</small>`}
+  if(sv){const f=sv.RUN.floor;$('cont').innerHTML=`<span class="lbl">つづける</span><small>${f?f+'階':'出立前'}・${sv.PL.length>1?sv.PL.length+'人の一行':'体力'+sv.PL[0].hp}</small>`}
   $('go').innerHTML=sv?'はじめから':'<span class="lbl">出立する</span>';
   $('go').classList.toggle('hanko',!sv);
   $('s-title').classList.toggle('vet',!!(rec.wins||rec.best||sv));
@@ -84,7 +84,7 @@ $('go').onclick=()=>{const first=!META.runs&&!store.get('firstGo',0)&&!loadSave(
 $('dailyBtn').onclick=()=>openDaily();
 $('again').onclick=title;
 $('retry').onclick=()=>{if(LASTRUN)newRun(LASTRUN)};
-$('cont').onclick=()=>TTL.go($('cont'),resume);
+$('cont').onclick=()=>TTL.go($('cont'),()=>resume('run'));
 // 名前の札：戦闘中は操作する人を切り替え、茶屋では買う人を、地図では持ち物を見る人を切り替える
 $('party').onclick=e=>{
   const b=e.target.closest('.pchip');if(!b||!P||!$('sheet').hidden||!$('ovl').hidden)return;

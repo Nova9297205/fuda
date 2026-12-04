@@ -2,7 +2,7 @@
    アーティファクトのデータベースの「自分だけの場所」（data/users/<自分のid>/save）に、記録を自動で預ける。
    別の端末で開いたとき、預けた記録のほうが新しければ、読み込むかどうかを尋ねる。
    旅の途中の保存・功徳・図鑑・記録・設定を預ける（統計の細かい記録は端末に残すだけ）。 */
-const SYNC_KEYS=['meta','rec','hist','run','party','opt','daily','ascsel','firstGo','coach','kzseen','stseen','spd','foxtip','gtip','kamitip'];
+const SYNC_KEYS=['meta','rec','hist','run','mrun','party','opt','daily','ascsel','firstGo','coach','kzseen','stseen','spd','foxtip','gtip','kamitip'];
 let RANK=null;// {db,user,uid}
 const SYNC={ref:null,cloud:null,last:'',busy:false,err:'',hold:false};
 const syncDev=(()=>{let d=store.get('dev',null);if(!d){d=Math.random().toString(36).slice(2,10);store.set('dev',d)}return d})();

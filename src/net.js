@@ -75,6 +75,7 @@ function netAll(m){for(const k in NET.conns)netSend(NET.conns[k],m)}
 function netToHost(m){netSend(NET.conns.host,m)}
 
 /* --- 部屋を作る（親） --- */
+// 旅の途中で止まった旅を、前の人たちで続ける（部屋の人は前の旅の1番目の人。NET.resume に前の旅の席を持つ）
 async function netCreate(){
   netStatus('つないでいます…');
   const code=Array.from({length:4},()=>NET_CODE_CH[Math.floor(Math.random()*NET_CODE_CH.length)]).join(''),base=topicBase(code);
@@ -92,13 +93,15 @@ async function netCreate(){
   NET.mq=mq;
   NET.on=true;NET.host=true;NET.seat=0;NET.viewSeat=0;NET.code=code;NET.seq=0;NET.applied=0;NET.q=[];NET.conns={};
   NET.seats=[{nick:cleanNick(netNick()),ch:store.get('netch','samurai'),cid:NET.cid,on:true}];
+  // 前の旅を続けるときは、前の席の並びのまま。部屋の人は前の旅の1番目の人（いまの端末）
+  if(NET.resume){NET.seats=NET.resume.seats.map((x,i)=>({nick:cleanNick(x.nick),ch:x.ch,cid:x.cid,on:i===0}))}
   NET_STATUS='';lobbyRender();netBar();
 }
 // 言付けが途絶えた子は「いない」にする（電波が切れたり、アプリを切り替えたりしたとき）。言付けが届けば戻す
 function seatLost(c){
   const s=NET.seats.findIndex(x=>x.conn===c);if(s<=0||!NET.seats[s].on)return;
   NET.seats[s].on=false;
-  toast(`${NET.seats[s].nick}の応答がない。${NET.inRun?'戻るまで、その人の名前の札を押せば代わりに動かせる':''}`);lobbySync();lobbyRender();netBar();
+  toast(`${NET.seats[s].nick}が抜けた。${NET.inRun?'戻るまで旅は止まる':''}`);lobbySync();lobbyRender();netBar();
 }
 // 生きているかの確かめ：親は2秒ごとに呼びかける。子は15秒、親は45秒返事がなければ「いない」とみなす
 // （スマホでほかのアプリを見ているあいだは、ゲームの画面が止まるため。戻れば続きに合わせ直す）
@@ -133,6 +136,7 @@ function hostRecv(c,m,from){
     let s=NET.seats.findIndex(x=>x.cid===m.cid);
     if(s<0){
       if(NET.inRun){netSend(c,{t:'no',why:'旅の途中なので入れない（入っていた人だけ戻れる）'});return}
+      if(NET.resume){netSend(c,{t:'no',why:'この旅は前に一緒だった人だけが続けられる'});return}
       if(NET.seats.length>=NET_MAX){netSend(c,{t:'no',why:'部屋がいっぱい（4人まで）'});return}
       s=NET.seats.length;NET.seats.push({nick:cleanNick(m.nick),ch:m.ch||'samurai',cid:m.cid,on:true});
     }
@@ -211,7 +215,7 @@ function guestLost(){
   mqClose();
   const inRun=NET.inRun;
   netEnd();NET.on=false;NET.conns={};NET.seat=-1;
-  if(inRun)openPanel({title:'接続が切れた',html:'<p>部屋の人から長いあいだ応答がない。この端末では、ここから1台での協力として続きを遊べる。</p><p class="tipmeta">また一緒に遊ぶときは、同じ合言葉でもう一度入れば、部屋の人の旅に戻れる。</p>'});
+  if(inRun)openPanel({title:'接続が切れた',html:'<p>部屋の人から長いあいだ応答がない。旅はここで止まっている。</p><p class="tipmeta">同じ人たちで「みんなで遊ぶ」→「つづける」を選べば、この旅を続けられる。</p>'});
   else{lobbyRender();netStatus('部屋の人との接続が切れた')}
   netBar();
 }
@@ -219,6 +223,15 @@ function guestLost(){
 /* --- 旅を始める --- */
 function netStartRun(){
   if(!NET.host||NET.seats.length<2)return;
+  // 前の旅の続き：全員そろってから、止まっていた場面のまま渡す
+  if(NET.resume){
+    const rs=NET.resume;if(!NET.seats.every(x=>x.on!==false))return;
+    NET.resume=null;
+    const m={t:'start',party:NET.seats.map(x=>x.ch),nicks:NET.seats.map(x=>x.nick),seed:0,meta:JSON.parse(JSON.stringify(META)),asc:rs.ASC,snap:{seq:0,canon:rs.active||0,run:rs}};
+    NET.seq=0;NET.applied=0;NET.q=[];NET.hashes={};
+    netAll(m);lobbyClose();netBegin(m);lobbySync();
+    return;
+  }
   const m={t:'start',party:NET.seats.map(x=>x.ch),nicks:NET.seats.map(x=>x.nick),seed:(Math.random()*4294967296)>>>0,meta:JSON.parse(JSON.stringify(META)),asc:ASC_SEL};
   NET.seq=0;NET.applied=0;NET.q=[];NET.hashes={};
   netAll(m);lobbyClose();netBegin(m);lobbySync();
@@ -256,9 +269,9 @@ function netHash(){
 }
 // 親：いまの状態を、いま映っている場面のまま保存して渡す
 function hostSnap(){
-  const last=store.get('run',null)||{};
+  const k=runKey(),last=store.get(k,null)||{};
   save(last.scr||'map',last.extra);
-  return {seq:NET.applied,canon:NET.canon,run:store.get('run',null)};
+  return {seq:NET.applied,canon:NET.canon,run:store.get(k,null)};
 }
 function hostSnapTo(s,withStart){
   const go=()=>{
@@ -272,7 +285,7 @@ function netApplySnap(m){
   if(!m||!m.run)return;
   NET.waitSnap=false;
   closeLocalViews();
-  store.set('run',m.run);resume();
+  store.set(runKey(),m.run);resume(runKey());
   NET.applied=m.seq;NET.canon=m.canon||0;NET.q=NET.q.filter(a=>a.seq>m.seq);NET.hashes={};NET.qt=0;NET.needCanon=false;NET.viewDirty=true;NET.lock=null;
   netBar();
 }
@@ -309,7 +322,10 @@ function netOwner(el){
   return -1;
 }
 // 自分（または代わりに動かす人）の分がまだ動けるか。だめなら理由
+// 途中で抜けた人がいるあいだは、旅は止まる（代わりに動かす決まりはない）
+const netHaltWho=()=>{if(!NET.inRun||!NET.seats)return '';const s=NET.seats.find((x,i)=>i>0&&x.on===false);return s?(s.nick||'仲間'):''};
 function netWhyNot(seat,el){
+  const hw=netHaltWho();if(hw)return `${hw}が抜けている。戻るまで旅は止まっている`;
   const pl=PL[seat];if(!pl)return '少し待って';
   if(NET.lock&&NET.lock.seat!==seat&&!(el&&el.closest('#sheet')))return `${seatName(NET.lock.seat)}が札を選んでいる。少し待って`;
   if(vis('s-combat')&&CB){
@@ -362,7 +378,7 @@ document.addEventListener('click',e=>{
   e.preventDefault();e.stopImmediatePropagation();
   const ix=[...$('party').children].indexOf(e.target.closest('#party > *'));const pl=PL[ix];if(!pl)return;
   if(ix===NET.seat){if(NET.viewSeat!==NET.seat){NET.viewSeat=NET.seat;netShowView()}return}
-  if(NET.host&&!seatOn(ix)){NET.viewSeat=ix;netShowView();toast(`${seatName(ix)}の代わりに動かす（自分の名前で戻る）`);return}
+  if(!seatOn(ix)){toast(`${seatName(ix)}が抜けている。戻るまで旅は止まっている`);return}
   toast(`${plName(pl)}：体力${pl.hp}/${pl.max}${pl.pc&&pl.pc.done?'・番を終えた':''}`);
 },true);
 
@@ -501,6 +517,10 @@ function lobbyRender(){
   let h='<div class="netp"><h3>みんなで遊ぶ<small>それぞれの端末で、同じ旅を協力して進める（2〜4人）</small></h3>';
   if(!NET.on){
     const code=(new URLSearchParams(location.search).get('room')||'').toUpperCase().slice(0,4);
+    // 前の旅（みんなで遊ぶ用の保存）が残っていて、自分もその一行なら「つづける」「はじめから」
+    const mr=loadSave('mrun');
+    if(mr&&Array.isArray(mr.seats)&&mr.seats.some(x=>x&&x.cid===NET.cid))
+      h+=`<div class="nold"><b>前の旅が残っている</b><span>${mr.seats.map(x=>cleanNick(x.nick)).join('、')}</span><div class="nbtns"><button class="btn primary" id="netCont">つづける</button><button class="btn" id="netNew">はじめから</button></div><small>続けるのは、前の旅で最初に部屋を作った人（${cleanNick(mr.seats[0].nick)}）。ほかの人は、その人が作った部屋に同じ合言葉で入る。</small></div>`;
     h+=`<label class="nrow">あなたの名前<input id="netNick" maxlength="8" value="${cleanNick(netNick()||'')}" placeholder="旅人"></label>
       <div class="nbtns"><button class="btn primary" id="netMake">部屋を作る</button></div>
       <div class="nor">または</div>
@@ -515,7 +535,9 @@ function lobbyRender(){
     if(!NET.inRun){
       const mine=NET.seats[NET.seat];
       h+='<p class="nlab">あなたの主人公</p><div class="nheroes">'+heroes.map(([k,c])=>`<button class="nh${mine&&mine.ch===k?' on':''}" data-h="${k}">${faceHTML(k)}<span>${c.n}</span></button>`).join('')+'</div>';
-      h+=NET.host?`<div class="nbtns"><button class="btn primary" id="netGo" ${NET.seats.length<2?'disabled':''}>${NET.seats.length<2?'仲間を待っています…':'この顔ぶれで出立する'}</button></div>`
+      const rsOn=NET.resume&&NET.seats.every(x=>x.on!==false);
+      const goLbl=NET.resume?(rsOn?'そろった。この旅を続ける':'前の仲間がそろうのを待っています…'):(NET.seats.length<2?'仲間を待っています…':'この顔ぶれで出立する');
+      h+=NET.host?`<div class="nbtns"><button class="btn primary" id="netGo" ${(NET.resume?!rsOn:NET.seats.length<2)?'disabled':''}>${goLbl}</button></div>`
         :'<p class="nwait">部屋の人が出立するのを待っています…</p>';
     }else h+='<p class="nwait">旅の途中です。</p><div class="nbtns"><button class="btn primary" id="netBack">旅に戻る</button></div>';
     h+=`<p class="nst">${NET_STATUS}</p><div class="nbtns"><button class="btn" id="netLeave">部屋を出る</button></div>`;
@@ -528,7 +550,13 @@ document.addEventListener('click',e=>{
   const o=$('netov');if(!o||o.hidden||!o.contains(e.target))return;
   const t=e.target.closest('button');if(!t)return;
   const nickIn=$('netNick');if(nickIn)store.set('nick',cleanNick(nickIn.value));
-  if(t.id==='netX'||t.id==='netBack'){lobbyClose();if(t.id==='netBack'&&vis('s-title')&&loadSave())resume();return}
+  if(t.id==='netX'||t.id==='netBack'){lobbyClose();if(t.id==='netBack'&&vis('s-title')&&loadSave(runKey()))resume(runKey());return}
+  if(t.id==='netCont'){
+    const mr=loadSave('mrun');if(!mr||!mr.seats)return;
+    if(mr.seats[0].cid!==NET.cid){netStatus(`続けるのは、前の旅で最初に部屋を作った人（${cleanNick(mr.seats[0].nick)}）`);return}
+    netStatus('');NET.resume=mr;netCreate();return;
+  }
+  if(t.id==='netNew'){clearSave('mrun');netStatus('前の旅はなくなった');lobbyRender();return}
   if(t.id==='netMake'){netStatus('');netCreate();return}
   if(t.id==='netEnter'){netStatus('');netJoin($('netCode').value);return}
   if(t.id==='netGo'){netStartRun();return}
@@ -547,6 +575,7 @@ document.addEventListener('click',e=>{
 });
 function netLeave(quiet){
   if(NET.inRun)netEnd();
+  NET.resume=null;
   if(NET.on&&!NET.host)netToHost({t:'bye'});
   const l=NET.mqs;NET.mqs=[];NET.mq=null;setTimeout(()=>{for(const c of l)try{c.end(true)}catch(e){}},300);
   Object.assign(NET,{on:false,host:false,seat:-1,code:'',conns:{},cconn:{},seats:[],q:[],inRun:false,hostHid:''});

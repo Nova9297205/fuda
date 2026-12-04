@@ -8,7 +8,7 @@ const styOk=k=>!CARDS[k].old&&(!CARDS[k].sty||(P&&P.style===CARDS[k].sty));
 function rollCards(n,elite,rar){
   const out=[],seen=new Set();let g=0;
   while(out.length<n&&g++<200){
-    const r=rar?pick(rar):rollRarity(elite),pool=Object.keys(CARDS).filter(k=>CARDS[k].r===r&&!seen.has(k)&&isOpen('card',k)&&(!CARDS[k].ch||CARDS[k].ch===((P&&P.ch)||'onmyoji'))&&styOk(k));
+    const r=rar?pick(rar):rollRarity(elite),pool=Object.keys(CARDS).filter(k=>CARDS[k].r===r&&!seen.has(k)&&isOpen('card',k)&&(!CARDS[k].ch||CARDS[k].ch===((P&&P.ch)||'onmyoji'))&&styOk(k)&&(!CARDS[k].mp||NET.inRun));
     if(!pool.length)continue;
     const id=pick(pool);seen.add(id);out.push(maybeSeal(mk(id),elite));
   }
